@@ -21,6 +21,12 @@ type recordingDevice struct {
 	closeGate <-chan struct{}
 }
 
+type failingInitDevice struct{ *recordingDevice }
+
+func (d *failingInitDevice) initialize(context.Context) error {
+	return errors.New("initialization failed")
+}
+
 func (d *recordingDevice) WriteFrame(_ context.Context, frame Frame) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -334,5 +340,158 @@ func TestCloseFailureRequiresRestart(t *testing.T) {
 	if status.State != "fault" || status.Error == "" || c.Enable() == nil {
 		t.Fatal("failed close must prevent another connection", status)
 	}
+	c.Shutdown()
+}
+
+func TestEnableRejectsNewlyObservedCloseFailure(t *testing.T) {
+	c := readyController(t, &recordingDevice{})
+	done := make(chan error, 1)
+	done <- errors.New("driver close failed")
+	c.retiring = done
+	c.status.CleanupPending = true
+	if c.Enable() == nil {
+		t.Fatal("enabled after observing failed cleanup")
+	}
+	_, status := c.State()
+	if status.Enabled || status.State != "fault" || status.Error == "" {
+		t.Fatal("close failure not retained", status)
+	}
+}
+
+func TestReconnectPreservesLiveAndBlackoutState(t *testing.T) {
+	for _, blackedOut := range []bool{false, true} {
+		t.Run(map[bool]string{false: "live", true: "blackout"}[blackedOut], func(t *testing.T) {
+			first, second := &recordingDevice{}, &recordingDevice{}
+			c := readyController(t, first)
+			opens := 0
+			c.open = func(port string) (Device, error) {
+				if port != "COM1" {
+					return nil, errors.New("wrong port")
+				}
+				opens++
+				if opens == 1 {
+					return first, nil
+				}
+				if !first.closed {
+					return nil, errors.New("reopened before closing")
+				}
+				return second, nil
+			}
+			if err := c.Enable(); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Play("warm", true); err != nil {
+				t.Fatal(err)
+			}
+			if blackedOut {
+				if err := c.Blackout(true, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, _ := c.State()
+			last := first.frames[len(first.frames)-1]
+			count := len(first.frames)
+			if err := c.Reconnect(); err != nil {
+				t.Fatal(err)
+			}
+			after, status := c.State()
+			if !status.Enabled || status.State != "enabled" || after.Blackout != before.Blackout || after.ActiveMoodID != before.ActiveMoodID || len(first.frames) != count || len(second.frames) != 1 || second.frames[0] != last {
+				t.Fatal("reconnect altered state or sent blackout", before, after, status)
+			}
+			c.Shutdown()
+		})
+	}
+}
+
+func TestReconnectFailureRetainsFaultSafety(t *testing.T) {
+	for _, failure := range []string{"close", "open", "initialize", "write"} {
+		t.Run(failure, func(t *testing.T) {
+			first := &recordingDevice{}
+			c := readyController(t, first)
+			if err := c.Enable(); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Play("warm", true); err != nil {
+				t.Fatal(err)
+			}
+			if failure == "close" {
+				first.closeErr = errors.New("close failed")
+			}
+			c.open = func(string) (Device, error) {
+				if failure == "open" {
+					return nil, errors.New("open failed")
+				}
+				if failure == "initialize" {
+					return &failingInitDevice{&recordingDevice{}}, nil
+				}
+				return &recordingDevice{fail: errors.New("write failed")}, nil
+			}
+			count := len(first.frames)
+			if err := c.Reconnect(); err == nil {
+				t.Fatal("failure was hidden")
+			}
+			state, status := c.State()
+			if status.Enabled || status.State != "fault" || status.Error == "" || !state.Blackout || len(first.frames) != count {
+				t.Fatal("reconnect failure did not fail closed", state, status)
+			}
+			if c.Play("warm", false) == nil {
+				t.Fatal("fault bypassed")
+			}
+			c.Shutdown()
+		})
+	}
+}
+
+func TestReconnectLateOpenIsRetiredWithoutWriting(t *testing.T) {
+	first := &recordingDevice{}
+	c := readyController(t, first)
+	if err := c.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Play("warm", true); err != nil {
+		t.Fatal(err)
+	}
+	gate := make(chan struct{})
+	late := &recordingDevice{}
+	c.open = func(string) (Device, error) {
+		<-gate
+		return late, nil
+	}
+	if c.Reconnect() == nil {
+		t.Fatal("blocked open must fail")
+	}
+	state, status := c.State()
+	if !state.Blackout || status.Enabled || !status.CleanupPending || c.Enable() == nil {
+		t.Fatal("late open did not fail closed and gate retries", state, status)
+	}
+	close(gate)
+	waitCleanup(t, c)
+	if !late.closed || len(late.frames) != 0 {
+		t.Fatal("late open was not closed without writing")
+	}
+	c.Shutdown()
+}
+
+func TestReconnectWaitsForBlockedClose(t *testing.T) {
+	gate := make(chan struct{})
+	first := &recordingDevice{closeGate: gate}
+	c := readyController(t, first)
+	if err := c.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Play("warm", true); err != nil {
+		t.Fatal(err)
+	}
+	opens := 0
+	c.open = func(string) (Device, error) { opens++; return &recordingDevice{}, nil }
+	if c.Reconnect() == nil {
+		t.Fatal("blocked close did not fail")
+	}
+	state, status := c.State()
+	if !state.Blackout || status.Enabled || !status.CleanupPending || opens != 0 || c.Enable() == nil {
+		t.Fatal("blocked close did not gate retries", state, status)
+	}
+	close(gate)
+	waitCleanup(t, c)
 	c.Shutdown()
 }

@@ -77,8 +77,9 @@ export function ShowSetup({ config, ready, onUpdate, onEnter }: Pick<Props, 'con
   </div>
 }
 
-export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onExit, message, onDismiss }: Props & {
+export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onReconnect, onExit, message, onDismiss }: Props & {
   onCommand: (command: SimulationCommand) => Promise<void>
+  onReconnect: () => Promise<void>
   onExit: () => void
   message: string
   onDismiss: () => void
@@ -115,7 +116,7 @@ export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onExit
     <header className="show-toolbar">
       <div className={`show-status ${!runtime || fault ? 'show-warning' : ''}`} role="status">
         <strong>{!runtime ? 'DISCONNECTED - OUTPUT UNKNOWN' : fault ? 'USB FAULT - LIGHTS MAY STAY ON' : hardware ? 'USB OUTPUT' : 'SIMULATION - USB DISABLED'}</strong>
-        <span title={`Base: ${base?.name ?? 'None'} | Atmosphere: ${active?.name ?? 'None'} | Effect: ${effect?.name ?? 'None'}`}>{runtime ? `${runtime.blackout ? 'BLACKOUT' : 'Playing'}: ${active?.name ?? 'None'} | Base: ${base?.name ?? 'None'}${effect ? ` | FX: ${effect.name}` : ''}` : 'Server may still be running lights. No commands queued.'}</span>
+        <span title={fault ? runtime?.output.error : `Base: ${base?.name ?? 'None'} | Atmosphere: ${active?.name ?? 'None'} | Effect: ${effect?.name ?? 'None'}`}>{!runtime ? 'Server may still be running lights. No commands queued.' : fault ? runtime.output.error : `${runtime.blackout ? 'BLACKOUT' : 'Playing'}: ${active?.name ?? 'None'} | Base: ${base?.name ?? 'None'}${effect ? ` | FX: ${effect.name}` : ''}`}</span>
       </div>
       <div className="show-tools">
         <button className="button" onClick={() => void fullscreen()}>Fullscreen</button>
@@ -128,11 +129,13 @@ export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onExit
       <div className="show-levels">
         <button className="button show-no-base" data-command-pending={busy && playable && !!base} disabled={!canPlay || !base} onClick={() => void onCommand({ action: 'clear-base' })}>No base</button>
         {effect && <button className="button show-no-base" disabled={!playable} onClick={() => void onCommand({ action: 'stop-effect' })}>Stop effect</button>}
-        <MasterDimmer value={runtime?.master ?? 1} available={ready && !!runtime && !fault} busy={busy} onCommand={onCommand} />
+        <button className="button show-reconnect" disabled={!ready || busy || !hardware || runtime?.output.cleanupPending} onClick={() => void onReconnect()}>Reconnect USB</button>
       </div>
       <MicrophoneTempo bpm={config.bpm} available={ready && !!runtime && !fault} manualVersion={manualVersion} onTempo={(bpm) => onUpdate({ ...config, bpm })} />
     </header>
     {(message || fullscreenError) && <div className="show-message" role="alert"><span>{message || fullscreenError}</span><button aria-label="Dismiss show message" onClick={() => { onDismiss(); setFullscreenError('') }}>x</button></div>}
+    <div className="show-performance">
+    <div className="show-controls">
     <div className="show-grid" aria-label="Mood buttons" style={{ '--show-rows': Math.ceil(layout.slots.length / 4), '--show-portrait-rows': Math.ceil(layout.slots.length / 2) } as CSSProperties}>
       {layout.slots.map((id, index) => {
         const mood = config.moods.find((item) => item.id === id)
@@ -157,6 +160,9 @@ export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onExit
       <button className={`show-action show-blackout ${runtime?.blackout ? 'is-selected' : ''}`} data-command-pending={busy && (!runtime?.blackout || (playable && !!(active || base)))} disabled={busy || Boolean(runtime?.blackout && (!canPlay || (!active && !base)))} aria-pressed={runtime?.blackout ?? false} onClick={() => void onCommand({ action: 'blackout', enabled: !runtime || !runtime.blackout })}><strong>Blackout</strong><span>{!runtime ? 'State unknown' : runtime.blackout ? active || base ? 'ON / tap to restore' : 'ON / select a mood' : 'OFF / tap to black out'}</span></button>
       <button className={`show-action show-pause ${pause && runtime?.activeMoodId === pause.id && !runtime?.blackout ? 'is-selected' : ''}`} data-command-pending={busy && playable && !!pause} disabled={!canPlay || !pause} aria-pressed={Boolean(pause && runtime?.activeMoodId === pause.id && !runtime?.blackout)} onClick={() => { if (pause) void onCommand({ action: 'play', moodId: pause.id }) }}><strong>Pause</strong><span>{pause ? runtime?.activeMoodId === pause.id ? runtime.blackout ? 'Tap to resume' : 'PLAYING' : 'Low light' : 'Not assigned'}</span></button>
       <button className="show-action show-tap" disabled={!runtime || fault} onClick={tap}><strong>Tap tempo</strong><span>{tapHint ? 'Tap again' : `${config.bpm} BPM`}</span></button>
+    </div>
+    </div>
+    <MasterDimmer value={runtime?.master ?? 1} available={ready && !!runtime && !fault} busy={busy} onCommand={onCommand} />
     </div>
   </main>
 }

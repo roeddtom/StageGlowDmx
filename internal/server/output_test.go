@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,6 +85,8 @@ func testUSBOutputAPI(t *testing.T, mode string) {
 	for _, invalid := range []string{`{}`, `{"enabled":null}`, `{"enabled":true,"port":"COM4"}`, `{"enabled":true} {}`} {
 		call("POST", "/api/output", invalid, 400)
 	}
+	call("POST", "/api/output/reconnect", `{"enabled":true}`, 400)
+	call("POST", "/api/output/reconnect", `{}`, 409)
 	call("POST", "/api/lighting", `{"action":"blackout","enabled":false}`, 409)
 	call("POST", "/api/simulation", `{"action":"select","moodId":"red"}`, 200)
 	call("POST", "/api/simulation", `{"action":"blackout","enabled":false}`, 200)
@@ -110,6 +113,11 @@ func testUSBOutputAPI(t *testing.T, mode string) {
 	call("POST", "/api/lighting", `{"action":"blackout","enabled":false}`, 200)
 	if device.frames[len(device.frames)-1][0] != 255 {
 		t.Fatal("hardware release did not send mood")
+	}
+	count := len(device.frames)
+	call("POST", "/api/output/reconnect", `{}`, 200)
+	if s := state(); s.Blackout || !s.OutputEnabled || s.Output.State != "enabled" || len(device.frames) != count+1 || device.frames[count][0] != 255 {
+		t.Fatal("reconnect changed live state or sent blackout", s)
 	}
 	call("POST", "/api/simulation", `{"action":"effect","moodId":"fx"}`, 409)
 	call("POST", "/api/lighting", `{"action":"effect","moodId":"fx"}`, 200)
@@ -175,5 +183,25 @@ func testUSBOutputAPI(t *testing.T, mode string) {
 	call(http.MethodPost, "/api/output", `{"enabled":true}`, 409)
 	if s := state(); s.OutputEnabled || !s.Blackout || s.Output.State != "fault" || s.Output.Error == "" {
 		t.Fatal("open error must be visible and disarmed", s)
+	}
+
+	opens := 0
+	failedReconnect := output.New(c, engine.New(c, nil, 1), func(string) (output.Device, error) {
+		opens++
+		if opens == 1 {
+			return &usbDevice{}, nil
+		}
+		return nil, errors.New("reconnect device unplugged")
+	})
+	defer failedReconnect.Shutdown()
+	h = NewWithOutput(store, nil, failedReconnect)
+	call("POST", "/api/output", `{"enabled":true}`, 200)
+	call("POST", "/api/lighting", `{"action":"play","moodId":"red"}`, 200)
+	w := request(h, "POST", "/api/output/reconnect", `{}`)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "reconnect device unplugged") {
+		t.Fatal("reconnect error not returned", w.Code, w.Body.String())
+	}
+	if s := state(); s.OutputEnabled || !s.Blackout || s.Output.State != "fault" || !strings.Contains(s.Output.Error, "reconnect device unplugged") {
+		t.Fatal("reconnect fault not published", s)
 	}
 }

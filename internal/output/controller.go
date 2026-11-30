@@ -92,6 +92,9 @@ func (c *Controller) Enable() error {
 		return errors.New("output is already enabled")
 	}
 	c.checkCleanup()
+	if c.closed {
+		return errors.New("output service is shutting down or USB cleanup failed; restart service")
+	}
 	if c.retiring != nil {
 		return errors.New("previous USB operation is still cleaning up; do not reconnect or re-enable until cleanup finishes")
 	}
@@ -108,6 +111,11 @@ func (c *Controller) Enable() error {
 		return errors.New("select an active loadout containing fixtures before enabling output")
 	}
 	_ = c.engine.Blackout(true)
+	return c.openDevice()
+}
+
+// openDevice is called with c.mu held, after the safety preconditions are met.
+func (c *Controller) openDevice() error {
 	c.status.State, c.status.Error = "opening", ""
 	ctx, cancel := context.WithTimeout(context.Background(), openTimeout)
 	defer cancel()
@@ -154,8 +162,9 @@ func (c *Controller) Enable() error {
 	case <-ctx.Done():
 		c.retiring = openDone
 		c.status.CleanupPending = true
-		c.status.State, c.status.Error = "fault", "USB port open timed out; waiting for driver cleanup before retry"
-		return errors.New(c.status.Error)
+		err := errors.New("USB port open timed out; waiting for driver cleanup before retry")
+		c.fault(err)
+		return err
 	}
 	if d, ok := c.device.(interface{ initialize(context.Context) error }); ok {
 		initCtx, done := context.WithTimeout(context.Background(), openTimeout)
@@ -172,6 +181,34 @@ func (c *Controller) Enable() error {
 	}
 	c.status.Enabled, c.status.State = true, "enabled"
 	return nil
+}
+
+// Reconnect replaces an armed interface without changing the engine state or
+// sending a blackout. Failures still use the normal fail-closed fault path.
+func (c *Controller) Reconnect() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.checkCleanup()
+	if c.closed || !c.status.Enabled || c.device == nil || c.retiring != nil {
+		return errors.New("USB output must be enabled and cleanup complete before reconnecting")
+	}
+	c.retire()
+	select {
+	case err := <-c.retiring:
+		c.retiring = nil
+		c.status.CleanupPending = false
+		if err != nil {
+			c.closed = true
+			err = fmt.Errorf("USB close failed; restart service and check device: %w", err)
+			c.fault(err)
+			return err
+		}
+	case <-time.After(ioTimeout):
+		err := errors.New("USB close timed out; waiting for driver cleanup before retry; interface may retain its last frame")
+		c.fault(err)
+		return err
+	}
+	return c.openDevice()
 }
 
 func (c *Controller) Disable() error {

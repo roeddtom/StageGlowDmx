@@ -88,6 +88,20 @@ func NewWithOutput(store *config.Store, frontend http.Handler, controller *outpu
 				}
 				writeJSON(w, http.StatusOK, map[string]any{"ports": ports})
 			}
+		case "/api/output/reconnect":
+			if !requireMethod(w, r, http.MethodPost) {
+				return
+			}
+			var command struct{}
+			if err := decodeCommand(w, r, &command); err != nil {
+				fail(w, http.StatusBadRequest, "reconnect requires an empty object")
+				return
+			}
+			if err := controller.Reconnect(); err != nil {
+				fail(w, http.StatusConflict, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, state())
 		case "/api/output":
 			if !requireMethod(w, r, http.MethodPost) {
 				return

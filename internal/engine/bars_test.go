@@ -50,6 +50,45 @@ func TestLinkedBarRendering(t *testing.T) {
 	}
 }
 
+func TestMasterLeavesMovementAndFixedChannelsUntouched(t *testing.T) {
+	for _, withDimmer := range []bool{false, true} {
+		kinds := []string{"red", "green", "blue", "white", "amber", "uv", "pan", "tilt", "fixed"}
+		if withDimmer {
+			kinds = append(kinds, "dimmer")
+		}
+		fixed := 193
+		p := config.Profile{Footprint: len(kinds), WhiteMix: 1, AmberMix: 1}
+		for i, kind := range kinds {
+			ch := config.Channel{Offset: i, Kind: kind}
+			if kind == "fixed" {
+				ch.Value = &fixed
+			}
+			p.Channels = append(p.Channels, ch)
+		}
+		value := light{RGB: [3]float64{0.8, 0.6, 0.4}, Intensity: 1, UV: 0.8}
+		pos := position{pan: 0.3, tilt: 0.7}
+		full, _ := render(p, value, 1, false, pos)
+		half, _ := render(p, value, 0.5, false, pos)
+		off, _ := render(p, value, 0, false, pos)
+		for i, kind := range kinds {
+			switch kind {
+			case "pan", "tilt", "fixed":
+				if full[i] != half[i] || full[i] != off[i] {
+					t.Fatalf("%s changed at dimmer=%v: %v %v %v", kind, withDimmer, full, half, off)
+				}
+			default:
+				if !withDimmer || kind == "dimmer" {
+					if half[i] != channel(float64(full[i])/255*0.5) || off[i] != 0 {
+						t.Fatalf("%s was not scaled: %v %v %v", kind, full, half, off)
+					}
+				} else if full[i] != half[i] || full[i] != off[i] {
+					t.Fatalf("%s was double-scaled with a dimmer", kind)
+				}
+			}
+		}
+	}
+}
+
 func TestWhiteOnlyIgnoresPaletteAndFadesIntensityOnce(t *testing.T) {
 	c := testRig()
 	zero := 0

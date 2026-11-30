@@ -54,3 +54,12 @@ it('labels Show types without colouring legacy atmospheres or unassigned slots a
   assert.ok(show.includes('selected && !runtime?.blackout'))
   assert.ok(show.includes('data-command-pending={busy && playable && !!mood}'))
 })
+
+it('keeps the master vertical and reconnect restricted to live USB', () => {
+  const slider = rule('.show-master input[type="range"]')
+  assert.equal(slider['writing-mode'], 'vertical-lr')
+  assert.equal(slider.direction, 'rtl')
+  assert.ok(Number.parseInt(slider.width) >= 44)
+  assert.ok(show.includes('disabled={!ready || busy || !hardware || runtime?.output.cleanupPending}'))
+  assert.ok(show.includes('fault ? runtime.output.error'))
+})

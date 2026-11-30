@@ -247,6 +247,23 @@ export function App() {
     }
   }
 
+  const reconnectOutput = async () => {
+    if (commandBusy) return
+    commandVersion.current++
+    setCommandBusy(true)
+    try {
+      setRuntime(await request<RuntimeState>('/api/output/reconnect', { method: 'POST', body: '{}' }))
+      setBackendConnected(true)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'USB reconnect failed.')
+      try { setRuntime(await request<RuntimeState>('/api/state')) }
+      catch { setRuntime(null); setBackendConnected(false) }
+    } finally {
+      commandVersion.current++
+      setCommandBusy(false)
+    }
+  }
+
   useEffect(() => {
     if (!performing) { showEnableAttempted.current = false; return }
     if (showEnableAttempted.current) return
@@ -271,7 +288,7 @@ export function App() {
     )
   }
 
-  if (performing) return <Show config={config} runtime={runtime} ready={saveState !== 'error' && backendConnected && runtime !== null} busy={commandBusy} onUpdate={updateConfig} onCommand={simulation} onExit={() => setPerforming(false)} message={saveError || notice} onDismiss={() => { setSaveError(''); setNotice('') }} />
+  if (performing) return <Show config={config} runtime={runtime} ready={saveState !== 'error' && backendConnected && runtime !== null} busy={commandBusy} onUpdate={updateConfig} onCommand={simulation} onReconnect={reconnectOutput} onExit={() => setPerforming(false)} message={saveError || notice} onDismiss={() => { setSaveError(''); setNotice('') }} />
 
   return (
     <div className="app-shell">

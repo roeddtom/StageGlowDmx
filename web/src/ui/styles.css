@@ -254,9 +254,12 @@ input::placeholder { color: #74807d; }
 .show-tools .button { min-height: 44px; padding: 0 10px; font-size: 12px; }
 .show-levels { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .show-levels label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
-.show-master { flex: 1; min-width: 0; }
-.show-master input[type="range"] { width: clamp(90px, 18vw, 240px); min-width: 0; flex: 1; height: 44px; margin: 0; padding: 0; border: 0; background: transparent; accent-color: var(--mint); }
-.show-master output { width: 4ch; text-align: right; font-size: 12px; }
+.show-reconnect { min-height: 44px; padding: 0 10px; font-size: 12px; }
+.show-performance { display: flex; flex: 1; min-height: 0; gap: 6px; }
+.show-controls { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; gap: 6px; }
+.show-master { flex: 0 0 76px; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }
+.show-master input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 60px; min-height: 0; flex: 1; margin: 0; padding: 0; border: 0; background: transparent; accent-color: var(--mint); touch-action: none; }
+.show-master output { text-align: center; font-size: 14px; font-weight: 700; }
 .show-message { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; background: #40251f; color: #ffd3c9; font-size: 12px; flex: 0 0 auto; }
 .show-message button { min-width: 44px; min-height: 44px; background: transparent; color: inherit; border: 0; }
 .show-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(var(--show-rows), minmax(0, 1fr)); gap: 6px; }

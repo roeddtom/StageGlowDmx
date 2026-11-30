@@ -614,6 +614,14 @@ retires the device. It does not automatically reconnect. This is a software
 safety response, not proof the physical lights went dark: USB PRO may keep
 repeating the last frame it received.
 
+Show's `POST /api/output/reconnect` is available only while USB is enabled.
+Under the controller lock it closes the old handle, waits for cleanup, opens and
+initializes the selected interface, and sends the current engine frame. It does
+not command blackout or alter selections on success. A close, open, initialize,
+or write failure uses the existing fault/blackout safety path; a timed-out
+cleanup blocks further opens, and a failed close requires a service restart.
+The interface can retain its last frame during this operation.
+
 ## 9. Browser state and shutdown
 
 App initially fetches configuration, runtime state, and health. It then polls

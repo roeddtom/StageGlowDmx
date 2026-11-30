@@ -300,8 +300,11 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
    Base or Pause button selects it and resumes lighting through its crossfade.
    Tap **Blackout** again to restore the existing combination instead. Neither
    action requires a separate release or confirmation, including for physical USB.
-4. Master brightness stays in the compact top strip. Tap repeatedly to set
-   global BPM; tempo autosaves without locking the performance buttons.
+4. Use the vertical **Master** fader on the right to adjust light output; it
+   does not change pan, tilt, shutter, programs or other fixed channels. With
+   a fixture dimmer, scaling happens there once rather than twice on colours.
+   Tap **Tap tempo** repeatedly to set global BPM; tempo autosaves without
+   locking the performance buttons.
    While blacked out, the previous selections show "Tap to resume".
 5. **Exit show** requires confirmation to unlock editing and does not change
    lighting. Assignments and Pause selection persist in backups, but performance
@@ -312,6 +315,12 @@ Entering Show enables a saved USB interface with a configured port once, in
 blackout. Simulation-only settings stay simulated. Already-enabled output is
 left unchanged; failed attempts are not automatically retried. A USB
 fault disables normal performance actions until addressed outside Show.
+While USB output is enabled, **Reconnect USB** in the top strip closes and
+reopens the selected interface and sends the current frame without commanding
+blackout or changing the current selections. The interface may retain its last
+frame during the interruption; this is not a safety stop. A reconnect failure
+disarms output and latches software blackout like any USB fault. Check the
+displayed error and wait for cleanup before retrying on the Output page.
 Connection loss shows unknown output state and disables mood/tempo controls;
 commands are not queued for replay. Server lighting continues independently of
 the browser. Blackout remains available as a best-effort command.
