@@ -53,9 +53,9 @@ func TestShowLayoutValidationAndCompatibility(t *testing.T) {
 			t.Fatal("invalid show layout accepted", show)
 		}
 	}
-	for _, count := range []int{7, 8, 10, 12, 13} {
+	for _, count := range []int{7, 8, 10, 12, 13, 16, 24, 25} {
 		c.Show.Slots = make([]string, count)
-		if err := c.Validate(); (err == nil) != (count >= 8 && count <= 12) {
+		if err := c.Validate(); (err == nil) != (count >= 8 && count <= MaxShowSlots) {
 			t.Fatal("incorrect slot limit", count, err)
 		}
 	}

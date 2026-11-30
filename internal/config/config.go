@@ -13,6 +13,7 @@ import (
 )
 
 const SchemaVersion = 1
+const MaxShowSlots = 24
 
 type Channel struct {
 	Offset        int    `json:"offset"`
@@ -36,11 +37,28 @@ type Group struct {
 }
 
 type Fixture struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	ProfileID    string `json:"profileId"`
-	StartAddress int    `json:"startAddress"`
-	GroupID      string `json:"groupId"`
+	ID             string          `json:"id"`
+	Name           string          `json:"name"`
+	ProfileID      string          `json:"profileId"`
+	StartAddress   int             `json:"startAddress"`
+	GroupID        string          `json:"groupId"`
+	MovementLimits *MovementLimits `json:"movementLimits,omitempty"`
+}
+
+type MovementLimits struct {
+	PanMin  float64 `json:"panMin"`
+	PanMax  float64 `json:"panMax"`
+	TiltMin float64 `json:"tiltMin"`
+	TiltMax float64 `json:"tiltMax"`
+}
+
+type Movement struct {
+	Pattern     string  `json:"pattern"`
+	PanCenter   float64 `json:"panCenter"`
+	TiltCenter  float64 `json:"tiltCenter"`
+	PanRange    float64 `json:"panRange"`
+	TiltRange   float64 `json:"tiltRange"`
+	PeriodBeats float64 `json:"periodBeats"`
 }
 
 type Loadout struct {
@@ -60,12 +78,13 @@ type Output struct {
 }
 
 type MoodGroup struct {
-	GroupID      string   `json:"groupId"`
-	ColorMode    string   `json:"colorMode"`
-	Palette      []string `json:"palette"`
-	IntensityMin float64  `json:"intensityMin"`
-	IntensityMax float64  `json:"intensityMax"`
-	UV           float64  `json:"uv"`
+	GroupID      string    `json:"groupId"`
+	ColorMode    string    `json:"colorMode"`
+	Palette      []string  `json:"palette"`
+	IntensityMin float64   `json:"intensityMin"`
+	IntensityMax float64   `json:"intensityMax"`
+	UV           float64   `json:"uv"`
+	Movement     *Movement `json:"movement,omitempty"`
 }
 
 // MaxHueVariance is the largest random hue shift, as a fraction of the colour wheel in each direction.
@@ -307,9 +326,9 @@ func (c Config) Validate() error {
 			}
 			offsets[ch.Offset] = true
 			switch ch.Kind {
-			case "red", "green", "blue", "white", "amber", "uv", "dimmer":
-				if ch.Kind == "dimmer" && kinds[ch.Kind] {
-					return invalid("profile %q has duplicate master dimmer channels", p.ID)
+			case "red", "green", "blue", "white", "amber", "uv", "dimmer", "pan", "tilt":
+				if (ch.Kind == "dimmer" || ch.Kind == "pan" || ch.Kind == "tilt") && kinds[ch.Kind] {
+					return invalid("profile %q has duplicate %s channels", p.ID, ch.Kind)
 				}
 				kinds[ch.Kind] = true
 			case "fixed":
@@ -326,6 +345,9 @@ func (c Config) Validate() error {
 			}
 		}
 		hasRGB := kinds["red"] || kinds["green"] || kinds["blue"]
+		if kinds["pan"] != kinds["tilt"] {
+			return invalid("profile %q must define both pan and tilt channels", p.ID)
+		}
 		if (hasRGB || !kinds["white"]) && (!kinds["red"] || !kinds["green"] || !kinds["blue"]) {
 			return invalid("profile %q requires complete RGB channels or white-only lighting", p.ID)
 		}
@@ -358,6 +380,19 @@ func (c Config) Validate() error {
 			if f.StartAddress < 1 || f.StartAddress > 512 || p.Footprint > 513-f.StartAddress {
 				return invalid("fixture %q footprint must fit in addresses 1 to 512", f.ID)
 			}
+			moving := false
+			for _, ch := range p.Channels {
+				moving = moving || ch.Kind == "pan" || ch.Kind == "tilt"
+			}
+			if moving {
+				if f.MovementLimits != nil && (!unit(f.MovementLimits.PanMin) || !unit(f.MovementLimits.PanMax) ||
+					!unit(f.MovementLimits.TiltMin) || !unit(f.MovementLimits.TiltMax) ||
+					f.MovementLimits.PanMin > f.MovementLimits.PanMax || f.MovementLimits.TiltMin > f.MovementLimits.TiltMax) {
+					return invalid("fixture %q movement limits must be ordered values from 0 to 1", f.ID)
+				}
+			} else if f.MovementLimits != nil {
+				return invalid("fixture %q has movement limits but its profile has no pan/tilt channels", f.ID)
+			}
 			for offset := 0; offset < p.Footprint; offset++ {
 				address := f.StartAddress - 1 + offset
 				if occupied[address] {
@@ -386,8 +421,8 @@ func (c Config) Validate() error {
 	if err := validateMoods(c.Moods, groups); err != nil {
 		return err
 	}
-	if len(c.Show.Slots) < 8 || len(c.Show.Slots) > 12 {
-		return invalid("show.slots must contain 8-12 mood IDs or empty strings")
+	if len(c.Show.Slots) < 8 || len(c.Show.Slots) > MaxShowSlots {
+		return invalid("show.slots must contain 8-24 mood IDs or empty strings")
 	}
 	moodIDs := make(map[string]bool)
 	for _, mood := range c.Moods {
@@ -473,6 +508,23 @@ func validateMoods(moods []Mood, groups map[string]bool) error {
 			if !unit(g.IntensityMin) || !unit(g.IntensityMax) || g.IntensityMin > g.IntensityMax || !unit(g.UV) {
 				return invalid("mood %q intensity must be an ordered range from 0 to 1, and UV from 0 to 1", m.ID)
 			}
+			if g.Movement != nil {
+				if m.IsBase() || m.IsEffect() {
+					return invalid("only atmosphere moods may define movement")
+				}
+				movement := g.Movement
+				switch movement.Pattern {
+				case "circle", "sweep", "random", "horizontal-scan", "vertical-scan",
+					"horizontal-figure-eight", "horizontal-triple-eight", "vertical-triple-eight", "square":
+				default:
+					return invalid("unsupported movement pattern %q", movement.Pattern)
+				}
+				if !unit(movement.PanCenter) || !unit(movement.TiltCenter) ||
+					!unit(movement.PanRange) || !unit(movement.TiltRange) ||
+					!finiteRange(movement.PeriodBeats, 1, 128) {
+					return invalid("movement centers and ranges must be 0-1 and periodBeats 1-128")
+				}
+			}
 			if m.IsBase() && (g.ColorMode != "static" || len(g.Palette) != 1 || g.IntensityMin != g.IntensityMax) {
 				return invalid("base mood %q requires one static colour and fixed intensity per group", m.ID)
 			}
@@ -510,6 +562,12 @@ func clone(c Config) Config {
 	c.Loadouts = append([]Loadout{}, c.Loadouts...)
 	for i := range c.Loadouts {
 		c.Loadouts[i].Fixtures = append([]Fixture{}, c.Loadouts[i].Fixtures...)
+		for j := range c.Loadouts[i].Fixtures {
+			if c.Loadouts[i].Fixtures[j].MovementLimits != nil {
+				limits := *c.Loadouts[i].Fixtures[j].MovementLimits
+				c.Loadouts[i].Fixtures[j].MovementLimits = &limits
+			}
+		}
 	}
 	c.Moods = append([]Mood{}, c.Moods...)
 	for i := range c.Moods {
@@ -520,6 +578,10 @@ func clone(c Config) Config {
 		c.Moods[i].Groups = append([]MoodGroup{}, c.Moods[i].Groups...)
 		for j := range c.Moods[i].Groups {
 			c.Moods[i].Groups[j].Palette = append([]string{}, c.Moods[i].Groups[j].Palette...)
+			if c.Moods[i].Groups[j].Movement != nil {
+				movement := *c.Moods[i].Groups[j].Movement
+				c.Moods[i].Groups[j].Movement = &movement
+			}
 		}
 	}
 	return c

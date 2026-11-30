@@ -20,12 +20,21 @@ type light struct {
 	coverage  float64
 }
 
+type position struct {
+	pan  float64
+	tilt float64
+}
+
 type moodLayer struct {
-	active   string
-	start    float64
-	fadeFrom map[string]light
-	fadeAt   time.Time
-	fadeFor  float64
+	active      string
+	start       float64
+	fadeFrom    map[string]light
+	fadeAt      time.Time
+	fadeFor     float64
+	motionStart float64
+	motionFrom  map[string]position
+	motionAt    time.Time
+	motionFor   float64
 }
 
 type FixtureState struct {
@@ -37,6 +46,9 @@ type FixtureState struct {
 	Intensity     float64 `json:"intensity"`
 	UV            float64 `json:"uv"`
 	UnsupportedUV bool    `json:"unsupportedUV"`
+	HasMovement   bool    `json:"hasMovement"`
+	Pan           float64 `json:"pan"`
+	Tilt          float64 `json:"tilt"`
 	Channels      []int   `json:"channels"`
 }
 
@@ -67,6 +79,7 @@ type Engine struct {
 	atmosphere moodLayer
 	base       moodLayer
 	effect     effectLayer
+	positions  map[string]position
 	restoreAt  time.Time
 	restoreFor float64
 }
@@ -76,10 +89,12 @@ func New(c config.Config, clock func() time.Time, seed int64) *Engine {
 		clock = time.Now
 	}
 	now := clock()
-	return &Engine{
+	e := &Engine{
 		cfg: c.Copy(), clock: clock, last: now, epoch: now, seed: uint64(seed),
-		blackout: true, master: 1,
+		blackout: true, master: 1, positions: make(map[string]position),
 	}
+	e.resetPositions()
+	return e
 }
 
 // Configure preserves the current clock for unrelated saves. Patch changes force
@@ -88,6 +103,7 @@ func (e *Engine) Configure(c config.Config) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := e.advance()
+	e.updatePositions(now)
 	beforeAtmosphere := e.layerLights(e.atmosphere, now)
 	beforeBase := e.layerLights(e.base, now)
 	patchChanged := e.cfg.ActiveLoadoutID != c.ActiveLoadoutID ||
@@ -105,6 +121,7 @@ func (e *Engine) Configure(c config.Config) {
 		e.blackout = true
 		e.atmosphere.fadeFrom, e.base.fadeFrom = nil, nil
 		e.atmosphere.fadeFor, e.base.fadeFor = 0, 0
+		e.resetPositions()
 	}
 	if nextMood == nil || nextMood.IsBase() || nextMood.IsEffect() {
 		if e.atmosphere.active != "" {
@@ -114,6 +131,7 @@ func (e *Engine) Configure(c config.Config) {
 	} else if !reflect.DeepEqual(oldMood, nextMood) {
 		e.atmosphere.start = e.beats
 		e.atmosphere.fadeFrom, e.atmosphere.fadeAt, e.atmosphere.fadeFor = beforeAtmosphere, now, nextMood.CrossfadeSeconds
+		e.atmosphere = withMovement(e.atmosphere, now, nextMood, e.beats, e.positions)
 	}
 	if nextBase == nil || !nextBase.IsBase() {
 		if e.base.active != "" {
@@ -146,6 +164,7 @@ func (e *Engine) Select(id string) error {
 		e.effect = effectLayer{}
 	}
 	now := e.advance()
+	e.updatePositions(now)
 	layer := &e.atmosphere
 	if selected.IsBase() {
 		layer = &e.base
@@ -153,6 +172,9 @@ func (e *Engine) Select(id string) error {
 	layer.fadeFrom = e.layerLights(*layer, now)
 	layer.fadeAt, layer.fadeFor = now, selected.CrossfadeSeconds
 	layer.active, layer.start = id, e.beats
+	if !selected.IsBase() {
+		*layer = withMovement(*layer, now, selected, e.beats, e.positions)
+	}
 	return nil
 }
 
@@ -186,6 +208,12 @@ func (e *Engine) Blackout(enabled bool) error {
 		if base != nil {
 			e.restoreFor = math.Max(e.restoreFor, base.CrossfadeSeconds)
 		}
+		if mood != nil {
+			e.atmosphere = withMovement(e.atmosphere, now, mood, e.beats, e.positions)
+		}
+	}
+	if !e.blackout && enabled {
+		e.updatePositions(now)
 	}
 	e.blackout = enabled
 	if enabled {
@@ -208,6 +236,9 @@ func (e *Engine) State() State {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := e.advance()
+	if !e.blackout {
+		e.updatePositions(now)
+	}
 	values := e.lights(now)
 	state := State{
 		Blackout: e.blackout, EngineStatus: "simulation", ActiveMoodID: e.atmosphere.active, ActiveBaseMoodID: e.base.active,
@@ -225,7 +256,8 @@ func (e *Engine) State() State {
 		for _, fixture := range loadout.Fixtures {
 			profile := profiles[fixture.ProfileID]
 			value := values[fixture.ID]
-			channels, unsupported := render(profile, value, e.master, e.blackout)
+			currentPosition := e.positions[fixture.ID]
+			channels, unsupported := render(profile, value, e.master, e.blackout, currentPosition)
 			display := value
 			for i := range display.RGB {
 				display.RGB[i] *= e.master
@@ -243,6 +275,7 @@ func (e *Engine) State() State {
 				StartAddress: fixture.StartAddress, Color: colorHex(display.RGB),
 				Intensity: display.Intensity, UV: display.UV,
 				UnsupportedUV: unsupported, Channels: channels,
+				HasMovement: hasMovement(profile), Pan: currentPosition.pan, Tilt: currentPosition.tilt,
 			})
 			for offset, value := range channels {
 				state.DMX[fixture.StartAddress-1+offset] = value
@@ -250,6 +283,163 @@ func (e *Engine) State() State {
 		}
 	}
 	return state
+}
+
+func withMovement(layer moodLayer, now time.Time, mood *config.Mood, beat float64, positions map[string]position) moodLayer {
+	layer.motionStart = beat
+	layer.motionFrom = copyPositions(positions)
+	layer.motionAt = now
+	layer.motionFor = math.Max(1, mood.CrossfadeSeconds)
+	return layer
+}
+
+func copyPositions(positions map[string]position) map[string]position {
+	copy := make(map[string]position, len(positions))
+	for id, value := range positions {
+		copy[id] = value
+	}
+	return copy
+}
+
+func (e *Engine) resetPositions() {
+	e.positions = make(map[string]position)
+	profiles := make(map[string]config.Profile, len(e.cfg.Profiles))
+	for _, profile := range e.cfg.Profiles {
+		profiles[profile.ID] = profile
+	}
+	for _, loadout := range e.cfg.Loadouts {
+		if loadout.ID != e.cfg.ActiveLoadoutID {
+			continue
+		}
+		for _, fixture := range loadout.Fixtures {
+			profile := profiles[fixture.ProfileID]
+			if hasMovement(profile) {
+				limits := movementLimits(fixture)
+				e.positions[fixture.ID] = position{
+					pan:  (limits.PanMin + limits.PanMax) / 2,
+					tilt: (limits.TiltMin + limits.TiltMax) / 2,
+				}
+			}
+		}
+	}
+}
+
+func movementLimits(fixture config.Fixture) config.MovementLimits {
+	if fixture.MovementLimits != nil {
+		return *fixture.MovementLimits
+	}
+	return config.MovementLimits{PanMin: 0.25, PanMax: 0.75, TiltMin: 0.25, TiltMax: 0.75}
+}
+
+func hasMovement(profile config.Profile) bool {
+	pan, tilt := false, false
+	for _, channel := range profile.Channels {
+		pan = pan || channel.Kind == "pan"
+		tilt = tilt || channel.Kind == "tilt"
+	}
+	return pan && tilt
+}
+
+func (e *Engine) updatePositions(now time.Time) {
+	if e.blackout {
+		return
+	}
+	mood := e.mood(e.atmosphere.active)
+	if mood == nil || mood.IsBase() || mood.IsEffect() {
+		return
+	}
+	settings := make(map[string]config.MoodGroup, len(mood.Groups))
+	for _, group := range mood.Groups {
+		settings[group.GroupID] = group
+	}
+	profiles := make(map[string]config.Profile, len(e.cfg.Profiles))
+	for _, profile := range e.cfg.Profiles {
+		profiles[profile.ID] = profile
+	}
+	for _, loadout := range e.cfg.Loadouts {
+		if loadout.ID != e.cfg.ActiveLoadoutID {
+			continue
+		}
+		for _, fixture := range loadout.Fixtures {
+			profile := profiles[fixture.ProfileID]
+			if !hasMovement(profile) {
+				continue
+			}
+			group, ok := settings[fixture.GroupID]
+			if !ok || group.Movement == nil {
+				continue
+			}
+			e.positions[fixture.ID] = e.movementPosition(fixture, mood, *group.Movement, now)
+		}
+	}
+}
+
+func (e *Engine) movementPosition(fixture config.Fixture, mood *config.Mood, movement config.Movement, now time.Time) position {
+	limits := movementLimits(fixture)
+	panCenter := lerp(limits.PanMin, limits.PanMax, movement.PanCenter)
+	tiltCenter := lerp(limits.TiltMin, limits.TiltMax, movement.TiltCenter)
+	panAmplitude := (limits.PanMax - limits.PanMin) * movement.PanRange / 2
+	tiltAmplitude := (limits.TiltMax - limits.TiltMin) * movement.TiltRange / 2
+	progress := math.Max(0, e.beats-e.atmosphere.motionStart) / movement.PeriodBeats
+	phase := 2 * math.Pi * progress
+	target := position{pan: panCenter, tilt: tiltCenter}
+	panMotion, tiltMotion := 0.0, 0.0
+	switch movement.Pattern {
+	case "circle":
+		panMotion, tiltMotion = math.Cos(phase), math.Sin(phase)
+	case "sweep":
+		panMotion = math.Sin(phase)
+	case "random":
+		segment := uint64(math.Floor(progress))
+		blend := glide(progress-math.Floor(progress), 1)
+		key := fixture.ID + "\x00" + mood.ID
+		panMotion = lerp(2*e.random(key, segment, 10)-1, 2*e.random(key, segment+1, 10)-1, blend)
+		tiltMotion = lerp(2*e.random(key, segment, 11)-1, 2*e.random(key, segment+1, 11)-1, blend)
+	case "horizontal-scan":
+		panMotion = triangle(progress)
+	case "vertical-scan":
+		tiltMotion = triangle(progress)
+	case "horizontal-figure-eight":
+		panMotion, tiltMotion = math.Sin(2*phase), math.Sin(phase)
+	case "horizontal-triple-eight":
+		panMotion, tiltMotion = math.Sin(3*phase), math.Sin(phase)
+	case "vertical-triple-eight":
+		panMotion, tiltMotion = math.Sin(phase), math.Sin(3*phase)
+	case "square":
+		panMotion, tiltMotion = square(progress)
+	}
+	target.pan += panAmplitude * panMotion
+	target.tilt += tiltAmplitude * tiltMotion
+	target.pan = math.Max(limits.PanMin, math.Min(limits.PanMax, target.pan))
+	target.tilt = math.Max(limits.TiltMin, math.Min(limits.TiltMax, target.tilt))
+	if from, ok := e.atmosphere.motionFrom[fixture.ID]; ok && e.atmosphere.motionFor > 0 {
+		fade := fadeProgress(now, e.atmosphere.motionAt, e.atmosphere.motionFor)
+		target.pan = lerp(from.pan, target.pan, fade)
+		target.tilt = lerp(from.tilt, target.tilt, fade)
+	}
+	return target
+}
+
+func triangle(progress float64) float64 {
+	phase := progress - math.Floor(progress)
+	if phase < 0.5 {
+		return -1 + 4*phase
+	}
+	return 3 - 4*phase
+}
+
+func square(progress float64) (float64, float64) {
+	phase := progress - math.Floor(progress)
+	switch int(phase * 4) {
+	case 0:
+		return 1, 1 - 8*phase
+	case 1:
+		return 3 - 8*phase, -1
+	case 2:
+		return -1, 8*phase - 5
+	default:
+		return 8*phase - 7, 1
+	}
 }
 
 func (e *Engine) advance() time.Time {
@@ -452,7 +642,7 @@ func whiteOnly(profile config.Profile) bool {
 	return hasWhite
 }
 
-func render(profile config.Profile, value light, master float64, blackout bool) ([]int, bool) {
+func render(profile config.Profile, value light, master float64, blackout bool, position position) ([]int, bool) {
 	kinds := make(map[string]bool)
 	for _, ch := range profile.Channels {
 		kinds[ch.Kind] = true
@@ -494,6 +684,7 @@ func render(profile config.Profile, value light, master float64, blackout bool) 
 		"red": rgb[0] * scale, "green": rgb[1] * scale, "blue": rgb[2] * scale,
 		"white": white * scale, "amber": amber * scale, "uv": uv * scale,
 		"dimmer": value.Intensity * master,
+		"pan":    position.pan, "tilt": position.tilt,
 	}
 	channels := make([]int, profile.Footprint)
 	for _, ch := range profile.Channels {
@@ -503,6 +694,8 @@ func render(profile config.Profile, value light, master float64, blackout bool) 
 			} else {
 				channels[ch.Offset] = *ch.Value
 			}
+		} else if ch.Kind == "pan" || ch.Kind == "tilt" {
+			channels[ch.Offset] = channel(mapped[ch.Kind])
 		} else if !blackout {
 			channels[ch.Offset] = channel(mapped[ch.Kind])
 		}

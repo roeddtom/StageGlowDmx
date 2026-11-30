@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyConfig, makeTemplate, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
+import { emptyConfig, makeTemplate, makeMovement, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
 
 function patchedRig() {
   const config = emptyConfig()
@@ -70,6 +70,40 @@ describe('configuration validation', () => {
     config.loadouts[0].fixtures[0].profileId = profile.id
     assert.equal(profile.footprint, 1)
     assert.deepEqual(validateConfig(config), [])
+  })
+
+  it('builds the Equinox Fusion 50 MKIII 9-channel map and validates bounded movement', () => {
+    const config = patchedRig()
+    const template = templates.find((item) => item.name === 'Equinox Fusion 50 MKIII (9ch)')
+    assert.ok(template)
+    const profile = makeTemplate(template.name, template.kinds)
+    const namedProfile = makeTemplate(`${template.name} fixture`, template.kinds)
+    assert.deepEqual(profile.channels.map((channel) => channel.kind), ['pan', 'tilt', 'dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed'])
+    assert.deepEqual(profile.channels.slice(7).map((channel) => channel.value), [255, 0])
+    assert.deepEqual(profile.channels.slice(7).map((channel) => channel.blackoutValue), [255, 0])
+    assert.deepEqual(namedProfile.channels, profile.channels)
+    config.profiles = [profile]
+    config.loadouts[0].fixtures[0].profileId = profile.id
+    config.loadouts[0].fixtures[0].movementLimits = { panMin: 0.2, panMax: 0.8, tiltMin: 0.25, tiltMax: 0.75 }
+    const mood = makeMood(config.groups)
+    mood.groups[0].movement = makeMovement()
+    config.moods = [mood]
+    assert.deepEqual(validateConfig(config), [])
+    for (const pattern of ['circle', 'sweep', 'random', 'horizontal-scan', 'vertical-scan', 'horizontal-figure-eight', 'horizontal-triple-eight', 'vertical-triple-eight', 'square']) {
+      mood.groups[0].movement.pattern = pattern
+      assert.deepEqual(validateConfig(config), [], `${pattern} should be supported`)
+    }
+    for (const edit of [
+      c => { c.profiles[0].channels[1].kind = 'fixed'; c.profiles[0].channels[1].value = 0 },
+      c => { c.loadouts[0].fixtures[0].movementLimits.panMin = 0.9 },
+      c => { c.moods[0].groups[0].movement.pattern = 'strobe' },
+      c => { c.moods[0].groups[0].movement.periodBeats = 0.5 },
+      c => { c.moods[0].type = 'base'; c.moods[0].groups[0].intensityMax = c.moods[0].groups[0].intensityMin },
+    ]) {
+      const next = structuredClone(config)
+      edit(next)
+      assert.ok(validateConfig(next).length > 0)
+    }
   })
 
   it('creates an eight-channel SLIMPAR1210 QUAD profile with effects safely fixed off', () => {
@@ -150,12 +184,12 @@ describe('configuration validation', () => {
     const config = patchedRig()
     const mood = makeMood(config.groups)
     config.moods = [mood]
-    for (const count of [8, 10, 12]) {
+    for (const count of [8, 10, 12, 16, 24]) {
       config.show = { slots: Array(count).fill(mood.id), pauseMoodId: mood.id }
       assert.deepEqual(validateConfig(config), [])
     }
     for (const show of [null, {}, { slots: [], pauseMoodId: '' },
-      { slots: Array(13).fill(''), pauseMoodId: '' }, { slots: Array(8).fill(null), pauseMoodId: '' },
+      { slots: Array(25).fill(''), pauseMoodId: '' }, { slots: Array(8).fill(null), pauseMoodId: '' },
       { slots: Array(8).fill('missing'), pauseMoodId: '' }, { slots: Array(8).fill(''), pauseMoodId: 'missing' },
       { slots: Array(8).fill(''), pauseMoodId: null }, { slots: Array(8).fill(''), pauseMoodId: '', extra: 1 }]) {
       config.show = show

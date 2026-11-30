@@ -1,4 +1,4 @@
-export const channelKinds = ['red', 'green', 'blue', 'white', 'amber', 'uv', 'dimmer', 'fixed'] as const
+export const channelKinds = ['red', 'green', 'blue', 'white', 'amber', 'uv', 'dimmer', 'pan', 'tilt', 'fixed'] as const
 export type ChannelKind = (typeof channelKinds)[number]
 
 export type ProfileChannel = {
@@ -18,8 +18,17 @@ export type Profile = {
 }
 
 export type Group = { id: string; name: string }
-export type Fixture = { id: string; name: string; profileId: string; startAddress: number; groupId: string }
+export type MovementLimits = { panMin: number; panMax: number; tiltMin: number; tiltMax: number }
+export type Fixture = { id: string; name: string; profileId: string; startAddress: number; groupId: string; movementLimits?: MovementLimits }
 export type Loadout = { id: string; name: string; fixtures: Fixture[] }
+export type Movement = {
+  pattern: 'circle' | 'sweep' | 'random' | 'horizontal-scan' | 'vertical-scan' | 'horizontal-figure-eight' | 'horizontal-triple-eight' | 'vertical-triple-eight' | 'square'
+  panCenter: number
+  tiltCenter: number
+  panRange: number
+  tiltRange: number
+  periodBeats: number
+}
 export type MoodGroup = {
   groupId: string
   colorMode: 'static' | 'palette'
@@ -27,6 +36,7 @@ export type MoodGroup = {
   intensityMin: number
   intensityMax: number
   uv: number
+  movement?: Movement
 }
 export type Mood = {
   id: string
@@ -61,6 +71,7 @@ export type RuntimeState = {
   fixtures: {
     id: string; name: string; groupId: string; startAddress: number
     color: string; intensity: number; uv: number; unsupportedUV: boolean; channels: number[]
+    hasMovement: boolean; pan: number; tilt: number
   }[]
 }
 export type Config = {
@@ -77,6 +88,7 @@ export type Config = {
 }
 
 export type ShowLayout = { slots: string[]; pauseMoodId: string }
+export const maxShowSlots = 24
 export const emptyShow = (): ShowLayout => ({ slots: Array<string>(8).fill(''), pauseMoodId: '' })
 
 export function removeMood(config: Config, moodId: string): Config {
@@ -147,12 +159,13 @@ export function tapBPM(taps: number[], now: number): { taps: number[]; bpm?: num
   return { taps: next, bpm: Math.round(60000 * (next.length - 1) / (now - next[0])) }
 }
 
-export const templates: { name: string; kinds: ChannelKind[] }[] = [
+export const templates: { name: string; kinds: ChannelKind[]; fixedValues?: Record<number, number>; blackoutValues?: Record<number, number> }[] = [
   { name: 'RGB', kinds: ['red', 'green', 'blue'] },
   { name: 'RGBA', kinds: ['red', 'green', 'blue', 'amber'] },
   { name: 'RGBW', kinds: ['red', 'green', 'blue', 'white'] },
   { name: 'RGBWAUV', kinds: ['red', 'green', 'blue', 'white', 'amber', 'uv'] },
   { name: 'White spot (1ch)', kinds: ['white'] },
+  { name: 'Equinox Fusion 50 MKIII (9ch)', kinds: ['pan', 'tilt', 'dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed'], fixedValues: { 7: 255, 8: 0 }, blackoutValues: { 7: 255, 8: 0 } },
   { name: 'Algam Lighting SLIMPAR1210 QUAD (8ch)', kinds: ['dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed', 'fixed'] },
   { name: 'Algam Lighting BARWASH 244 (8ch H001)', kinds: ['dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed', 'fixed'] },
   { name: 'Eurolite LED CBB-2 COB RGB Bar (11ch)', kinds: ['dimmer', 'fixed', 'red', 'green', 'blue', 'red', 'green', 'blue', 'fixed', 'fixed', 'fixed'] },
@@ -160,16 +173,30 @@ export const templates: { name: string; kinds: ChannelKind[] }[] = [
 ]
 
 export function makeTemplate(name: string, kinds: ChannelKind[]): Profile {
+  const template = templates.find((item) => item.name === name || `${item.name} fixture` === name)
   return {
     id: makeId(),
     name,
     footprint: kinds.length,
     channels: kinds.map((kind, offset) => kind === 'fixed'
-      ? { offset, kind, value: 0, blackoutValue: 0 }
+      ? { offset, kind, value: template?.fixedValues?.[offset] ?? 0, blackoutValue: template?.blackoutValues?.[offset] ?? 0 }
       : { offset, kind }),
     whiteMix: 1,
     amberMix: 1,
   }
+}
+
+export function hasMovement(profile: Profile | undefined): boolean {
+  return Boolean(profile?.channels.some((channel) => channel.kind === 'pan') &&
+    profile?.channels.some((channel) => channel.kind === 'tilt'))
+}
+
+export function defaultMovementLimits(): MovementLimits {
+  return { panMin: 0.25, panMax: 0.75, tiltMin: 0.25, tiltMax: 0.75 }
+}
+
+export function makeMovement(pattern: Movement['pattern'] = 'circle'): Movement {
+  return { pattern, panCenter: 0.5, tiltCenter: 0.5, panRange: 0.25, tiltRange: 0.25, periodBeats: 8 }
 }
 
 export function makeId(): string {
@@ -280,7 +307,9 @@ export function validateConfig(input: unknown): string[] {
         errors.push(`Profile "${profile.name}" has an unsupported channel kind.`)
         continue
       }
-      if (channel.kind === 'dimmer' && kinds.has(channel.kind)) errors.push(`Profile "${profile.name}" repeats its master dimmer channel.`)
+      if (['dimmer', 'pan', 'tilt'].includes(channel.kind) && kinds.has(channel.kind)) {
+        errors.push(channel.kind === 'dimmer' ? `Profile "${profile.name}" repeats its master dimmer channel.` : `Profile "${profile.name}" repeats its ${channel.kind} channel.`)
+      }
       if (channel.kind !== 'fixed') kinds.add(channel.kind)
       if (channel.kind === 'fixed' && !isIntegerIn(channel.value, 0, 255)) {
         errors.push(`Profile "${profile.name}" fixed channel at offset ${channel.offset} needs a safe value from 0 to 255.`)
@@ -291,6 +320,7 @@ export function validateConfig(input: unknown): string[] {
       }
     }
     if (offsets.size !== profile.footprint) errors.push(`Profile "${profile.name}" must define every offset from 0 to ${profile.footprint - 1}.`)
+    if (kinds.has('pan') !== kinds.has('tilt')) errors.push(`Profile "${profile.name}" must define both pan and tilt channels.`)
     if (['red', 'green', 'blue'].some((kind) => kinds.has(kind)) || !kinds.has('white')) {
       for (const kind of ['red', 'green', 'blue']) if (!kinds.has(kind)) errors.push(`Profile "${profile.name}" needs a ${kind} channel for RGB lighting.`)
     }
@@ -315,7 +345,7 @@ export function validateConfig(input: unknown): string[] {
     const fixtureIds = new Set<string>()
     const occupied = new Set<number>()
     for (const rawFixture of loadout.fixtures) {
-      if (!checkShape(rawFixture, `Loadout "${loadout.name}" fixture`, ['id', 'name', 'profileId', 'startAddress', 'groupId'])) continue
+      if (!checkShape(rawFixture, `Loadout "${loadout.name}" fixture`, ['id', 'name', 'profileId', 'startAddress', 'groupId'], ['movementLimits'])) continue
       const fixture = rawFixture as Fixture
       if (!isText(fixture.name) || !isText(fixture.id)) {
         errors.push(`Loadout "${loadout.name}" has a fixture with missing identity or name.`)
@@ -330,6 +360,16 @@ export function validateConfig(input: unknown): string[] {
         continue
       }
       const profile = profiles.find((item) => item.id === fixture.profileId)
+      if (fixture.movementLimits !== undefined) {
+        const limits = fixture.movementLimits
+        if (!hasMovement(profile)) errors.push(`Fixture "${fixture.name}" has movement limits but its profile has no pan/tilt channels.`)
+        if (!checkShape(limits, `Fixture "${fixture.name}" movement limits`, ['panMin', 'panMax', 'tiltMin', 'tiltMax'])) continue
+        if (!isFiniteIn(limits.panMin, 0, 1) || !isFiniteIn(limits.panMax, 0, 1) ||
+          !isFiniteIn(limits.tiltMin, 0, 1) || !isFiniteIn(limits.tiltMax, 0, 1) ||
+          limits.panMin > limits.panMax || limits.tiltMin > limits.tiltMax) {
+          errors.push(`Fixture "${fixture.name}" movement limits must be ordered values from 0 to 1.`)
+        }
+      }
       if (!profile || !isIntegerIn(profile.footprint, 1, 512)) continue
       if (fixture.startAddress + profile.footprint - 1 > 512) {
         errors.push(`Fixture "${fixture.name}" extends past DMX address 512.`)
@@ -368,7 +408,7 @@ export function validateConfig(input: unknown): string[] {
       if (!Array.isArray(mood.groups)) { errors.push('Mood groups must be an array.'); continue }
       const assigned = new Set<string>()
       for (const rawGroup of mood.groups) {
-        if (!checkShape(rawGroup, 'Mood group', ['groupId', 'colorMode', 'palette', 'intensityMin', 'intensityMax', 'uv'])) continue
+        if (!checkShape(rawGroup, 'Mood group', ['groupId', 'colorMode', 'palette', 'intensityMin', 'intensityMax', 'uv'], ['movement'])) continue
         const group = rawGroup as MoodGroup
         if (!groupIds.has(group.groupId) || assigned.has(group.groupId)) errors.push('Mood must reference each existing group at most once.')
         assigned.add(group.groupId)
@@ -381,6 +421,18 @@ export function validateConfig(input: unknown): string[] {
           errors.push('Intensity must be an ordered range from 0 to 1.')
         }
         if (!isFiniteIn(group.uv, 0, 1)) errors.push('UV must be 0-1.')
+        if (group.movement !== undefined) {
+          if (mood.type === 'base' || mood.type === 'effect') errors.push('Only atmosphere moods may define movement.')
+          if (checkShape(group.movement, 'Group movement', ['pattern', 'panCenter', 'tiltCenter', 'panRange', 'tiltRange', 'periodBeats'])) {
+            const movement = group.movement
+            if (!['circle', 'sweep', 'random', 'horizontal-scan', 'vertical-scan', 'horizontal-figure-eight', 'horizontal-triple-eight', 'vertical-triple-eight', 'square'].includes(movement.pattern)) errors.push('Movement pattern is unsupported.')
+            if (!isFiniteIn(movement.panCenter, 0, 1) || !isFiniteIn(movement.tiltCenter, 0, 1) ||
+              !isFiniteIn(movement.panRange, 0, 1) || !isFiniteIn(movement.tiltRange, 0, 1) ||
+              !isFiniteIn(movement.periodBeats, 1, 128)) {
+              errors.push('Movement centers and ranges must be 0-1 and periodBeats 1-128.')
+            }
+          }
+        }
         if (mood.type === 'base' && (group.colorMode !== 'static' || !Array.isArray(group.palette) || group.palette.length !== 1 || group.intensityMin !== group.intensityMax)) {
           errors.push('Base moods need one static colour and fixed intensity per group.')
         }
@@ -393,9 +445,9 @@ export function validateConfig(input: unknown): string[] {
   if ('show' in input && checkShape(config.show, 'Show layout', ['slots', 'pauseMoodId'])) {
     const show = config.show
     const moodIds = new Set(Array.isArray(config.moods) ? config.moods.filter(isRecord).map((mood) => mood.id) : [])
-    if (!Array.isArray(show.slots) || show.slots.length < 8 || show.slots.length > 12 ||
+    if (!Array.isArray(show.slots) || show.slots.length < 8 || show.slots.length > maxShowSlots ||
       show.slots.some((id) => typeof id !== 'string' || (id !== '' && !moodIds.has(id)))) {
-      errors.push('Show needs 8-12 slots, each an existing mood ID or blank.')
+      errors.push('Show needs 8-24 slots, each an existing mood ID or blank.')
     }
     if (typeof show.pauseMoodId !== 'string' || (show.pauseMoodId !== '' && !moodIds.has(show.pauseMoodId))) {
       errors.push('Pause must reference an existing mood or be blank.')

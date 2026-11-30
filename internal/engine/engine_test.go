@@ -262,6 +262,166 @@ func TestMixingIntensityUVAndSafeBlackout(t *testing.T) {
 	}
 }
 
+func TestMovementPatternsStayInsideFixtureLimitsAndHoldAcrossMoods(t *testing.T) {
+	c := testRig()
+	profile := &c.Profiles[0]
+	kinds := []string{"pan", "tilt", "dimmer", "red", "green", "blue", "white", "fixed", "fixed"}
+	profile.ID, profile.Name, profile.Footprint, profile.Channels = "mover", "Fusion 50 MKIII", len(kinds), nil
+	slow, reset := 255, 0
+	for offset, kind := range kinds {
+		channel := config.Channel{Offset: offset, Kind: kind}
+		if offset == 7 {
+			channel.Value = &slow
+		} else if offset == 8 {
+			channel.Value = &reset
+		}
+		profile.Channels = append(profile.Channels, channel)
+	}
+	c.Loadouts[0].Fixtures = c.Loadouts[0].Fixtures[:1]
+	fixture := &c.Loadouts[0].Fixtures[0]
+	fixture.ProfileID = profile.ID
+	fixture.MovementLimits = &config.MovementLimits{PanMin: 0.2, PanMax: 0.8, TiltMin: 0.3, TiltMax: 0.7}
+	c.Moods[0].BeatsPerChange = 4
+	c.Moods[0].Groups = c.Moods[0].Groups[:1]
+	c.Moods[0].Groups[0].Movement = &config.Movement{
+		Pattern: "circle", PanCenter: 0.5, TiltCenter: 0.5,
+		PanRange: 1, TiltRange: 1, PeriodBeats: 4,
+	}
+	e, now := testEngine(t, c)
+	initial := e.State().Fixtures[0]
+	if initial.Channels[0] != 128 || initial.Channels[1] != 128 ||
+		initial.Channels[2] != 128 || initial.Channels[3] != 255 ||
+		initial.Channels[4] != 128 || initial.Channels[5] != 0 ||
+		initial.Channels[6] != 0 || initial.Channels[7] != 255 || initial.Channels[8] != 0 {
+		t.Fatal("Fusion 50 9-channel map did not render as expected", initial.Channels)
+	}
+	for i := 0; i < 80; i++ {
+		*now = now.Add(100 * time.Millisecond)
+		state := e.State()
+		if !state.Fixtures[0].HasMovement || state.Fixtures[0].Pan < 0.2 || state.Fixtures[0].Pan > 0.8 ||
+			state.Fixtures[0].Tilt < 0.3 || state.Fixtures[0].Tilt > 0.7 {
+			t.Fatal("movement escaped the fixture's configured safe area", state.Fixtures[0])
+		}
+		if state.DMX[0] < 51 || state.DMX[0] > 204 || state.DMX[1] < 77 || state.DMX[1] > 179 {
+			t.Fatal("pan/tilt DMX output escaped the safe range", state.DMX[:9])
+		}
+	}
+	c.Moods[0].Groups[0].Movement.Pattern = "random"
+	e.Configure(c)
+	randomPositions := make(map[position]bool)
+	for i := 0; i < 80; i++ {
+		*now = now.Add(100 * time.Millisecond)
+		fixture := e.State().Fixtures[0]
+		if fixture.Pan < 0.2 || fixture.Pan > 0.8 || fixture.Tilt < 0.3 || fixture.Tilt > 0.7 {
+			t.Fatal("random waypoints escaped the fixture's safe area", fixture)
+		}
+		randomPositions[position{pan: fixture.Pan, tilt: fixture.Tilt}] = true
+	}
+	if len(randomPositions) < 3 {
+		t.Fatal("random movement should smoothly visit multiple waypoints")
+	}
+	moving := e.State().Fixtures[0]
+	if err := e.Blackout(true); err != nil {
+		t.Fatal(err)
+	}
+	blackout := e.State().Fixtures[0]
+	*now = now.Add(10 * time.Second)
+	frozen := e.State().Fixtures[0]
+	if blackout.Pan != moving.Pan || blackout.Tilt != moving.Tilt ||
+		frozen.Pan != blackout.Pan || frozen.Tilt != blackout.Tilt ||
+		blackout.Channels[0] != moving.Channels[0] || blackout.Channels[1] != moving.Channels[1] ||
+		blackout.Channels[2] != 0 || blackout.Channels[3] != 0 || blackout.Channels[7] != 255 {
+		t.Fatal("blackout must hold head position and slow-speed value while extinguishing the light", moving, blackout, frozen)
+	}
+	if err := e.Blackout(false); err != nil {
+		t.Fatal(err)
+	}
+	plain := c.Moods[0]
+	plain.ID, plain.Name = "plain", "Hold position"
+	plain.Groups = append([]config.MoodGroup{}, plain.Groups...)
+	plain.Groups[0].Movement = nil
+	c.Moods = append(c.Moods, plain)
+	e.Configure(c)
+	if err := e.Select("plain"); err != nil {
+		t.Fatal(err)
+	}
+	held := e.State()
+	*now = now.Add(10 * time.Second)
+	if after := e.State(); after.Fixtures[0].Pan != held.Fixtures[0].Pan || after.Fixtures[0].Tilt != held.Fixtures[0].Tilt {
+		t.Fatal("a mood without movement must hold the last fixture position", held.Fixtures[0], after.Fixtures[0])
+	}
+}
+
+func TestAdditionalMovementPatternsStayBoundedAndUseExpectedAxes(t *testing.T) {
+	patterns := []struct {
+		name        string
+		panMoves    bool
+		tiltMoves   bool
+		needsCorner bool
+	}{
+		{name: "horizontal-scan", panMoves: true},
+		{name: "vertical-scan", tiltMoves: true},
+		{name: "horizontal-figure-eight", panMoves: true, tiltMoves: true},
+		{name: "horizontal-triple-eight", panMoves: true, tiltMoves: true},
+		{name: "vertical-triple-eight", panMoves: true, tiltMoves: true},
+		{name: "square", panMoves: true, tiltMoves: true, needsCorner: true},
+	}
+	for _, pattern := range patterns {
+		t.Run(pattern.name, func(t *testing.T) {
+			c := testRig()
+			profile := &c.Profiles[0]
+			kinds := []string{"pan", "tilt", "dimmer", "red", "green", "blue", "white", "fixed", "fixed"}
+			profile.ID, profile.Footprint, profile.Channels = "mover", len(kinds), nil
+			zero := 0
+			for offset, kind := range kinds {
+				channel := config.Channel{Offset: offset, Kind: kind}
+				if kind == "fixed" {
+					channel.Value = &zero
+				}
+				profile.Channels = append(profile.Channels, channel)
+			}
+			c.Loadouts[0].Fixtures = c.Loadouts[0].Fixtures[:1]
+			c.Loadouts[0].Fixtures[0].ProfileID = profile.ID
+			c.Loadouts[0].Fixtures[0].MovementLimits = &config.MovementLimits{PanMin: 0.2, PanMax: 0.8, TiltMin: 0.3, TiltMax: 0.7}
+			c.Moods[0].Groups = c.Moods[0].Groups[:1]
+			c.Moods[0].Groups[0].Movement = &config.Movement{
+				Pattern: pattern.name, PanCenter: 0.5, TiltCenter: 0.5,
+				PanRange: 1, TiltRange: 1, PeriodBeats: 4,
+			}
+			e, now := testEngine(t, c)
+			minPan, maxPan := 1.0, 0.0
+			minTilt, maxTilt := 1.0, 0.0
+			for i := 0; i <= 800; i++ {
+				*now = time.Unix(1000, 0).Add(time.Duration(i) * 5 * time.Millisecond)
+				fixture := e.State().Fixtures[0]
+				if fixture.Pan < 0.2 || fixture.Pan > 0.8 || fixture.Tilt < 0.3 || fixture.Tilt > 0.7 {
+					t.Fatalf("position escaped limits: %+v", fixture)
+				}
+				if fixture.Channels[0] < 51 || fixture.Channels[0] > 204 || fixture.Channels[1] < 77 || fixture.Channels[1] > 179 {
+					t.Fatalf("DMX escaped limits: %v", fixture.Channels)
+				}
+				minPan, maxPan = math.Min(minPan, fixture.Pan), math.Max(maxPan, fixture.Pan)
+				minTilt, maxTilt = math.Min(minTilt, fixture.Tilt), math.Max(maxTilt, fixture.Tilt)
+			}
+			if pattern.panMoves && maxPan-minPan < 0.5 {
+				t.Fatalf("expected wider pan travel, got %.3f-%.3f", minPan, maxPan)
+			}
+			if !pattern.panMoves && maxPan-minPan > 0.01 {
+				t.Fatalf("unexpected pan movement, got %.3f-%.3f", minPan, maxPan)
+			}
+			if pattern.tiltMoves && maxTilt-minTilt < 0.3 {
+				t.Fatalf("expected wider tilt travel, got %.3f-%.3f", minTilt, maxTilt)
+			}
+			if !pattern.tiltMoves && maxTilt-minTilt > 0.01 {
+				t.Fatalf("unexpected tilt movement, got %.3f-%.3f", minTilt, maxTilt)
+			}
+			if pattern.needsCorner && (minPan > 0.21 || maxPan < 0.79 || minTilt > 0.31 || maxTilt < 0.69) {
+				t.Fatalf("square should reach all safe-window corners; got pan %.3f-%.3f tilt %.3f-%.3f", minPan, maxPan, minTilt, maxTilt)
+			}
+		})
+	}
+}
+
 func TestBlackoutLatchesAcrossMoodChangesAndRestart(t *testing.T) {
 	c := testRig()
 	e := New(c, nil, 1)

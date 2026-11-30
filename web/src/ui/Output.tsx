@@ -62,7 +62,7 @@ export function Output({ config, runtime, ready, busy, onUpdate, onEnable, onNot
     <div className="button-row output-actions">
       <button className="button primary" disabled={!ready || dirty || busy || !output || output.enabled || output.cleanupPending || !['enttec', 'eurolite-mk2'].includes(config.output?.mode) || !config.output.serialPort} onClick={() => {
         const model = config.output.mode === 'eurolite-mk2' ? 'Eurolite USB-DMX512 PRO MK2' : 'ENTTEC DMX USB PRO'
-        if (window.confirm(`Enable physical ${model} output? Verify the interface, fixture channel map and safe fixed values first. This sends a blackout frame; releasing blackout in Moods can turn on real lights.`)) void onEnable(true)
+        if (window.confirm(`Enable physical ${model} output? Verify the interface, fixture channel maps, safe fixed values, and moving-head limits/clearances first. This sends a blackout frame; releasing blackout in Moods can move heads and turn on real lights.`)) void onEnable(true)
       }}>Enable USB output (blacked out)</button>
       <button className="button danger-button" disabled={busy} onClick={() => void onEnable(false)}>Black out & disable USB</button>
     </div>

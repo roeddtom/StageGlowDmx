@@ -144,6 +144,42 @@ func TestLinkedEmittersAndWhiteOnlyProfiles(t *testing.T) {
 	}
 }
 
+func TestMovingHeadProfileAndFixtureLimits(t *testing.T) {
+	c := rig()
+	p := &c.Profiles[0]
+	p.ID, p.Name = "fusion", "Fusion 50 MKIII 9ch"
+	c.Loadouts[0].Fixtures[0].ProfileID = p.ID
+	kinds := []string{"pan", "tilt", "dimmer", "red", "green", "blue", "white", "fixed", "fixed"}
+	p.Footprint, p.Channels = len(kinds), nil
+	slow, reset := 255, 0
+	for offset, kind := range kinds {
+		channel := Channel{Offset: offset, Kind: kind}
+		if offset == 7 {
+			channel.Value = &slow
+		} else if offset == 8 {
+			channel.Value = &reset
+		}
+		p.Channels = append(p.Channels, channel)
+	}
+	c.Loadouts[0].Fixtures[0].StartAddress = 1
+	c.Loadouts[0].Fixtures[0].MovementLimits = &MovementLimits{PanMin: 0.2, PanMax: 0.8, TiltMin: 0.25, TiltMax: 0.75}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, edit := range []func(*Config){
+		func(c *Config) { c.Profiles[0].Channels[0].Kind = "red" },
+		func(c *Config) { c.Profiles[0].Channels[1].Kind = "fixed"; c.Profiles[0].Channels[1].Value = &reset },
+		func(c *Config) { c.Loadouts[0].Fixtures[0].MovementLimits.PanMin = 0.9 },
+		func(c *Config) { c.Loadouts[0].Fixtures[0].MovementLimits.TiltMax = 1.1 },
+	} {
+		invalid := c.Copy()
+		edit(&invalid)
+		if invalid.Validate() == nil {
+			t.Fatal("invalid moving profile or safety limits accepted")
+		}
+	}
+}
+
 func TestDecodeStrict(t *testing.T) {
 	data, _ := encode(Defaults())
 	for _, text := range []string{

@@ -453,6 +453,17 @@ The engine looks up each fixture's profile and calls `render`.
 That function handles RGB, approximate white/amber extraction, UV, optional
 dimmer, fixed safe channel values, master brightness, and blackout.
 
+Moving profiles add one `pan` and one `tilt` channel. Each patched fixture may
+restrict those normalized DMX values with `movementLimits`; omitted limits use
+a conservative 25-75% window. The engine keeps a per-fixture position and
+evaluates the selected Atmosphere group's circle, smooth sweep, horizontal or
+vertical scan, horizontal figure-eight or triple-eight, vertical triple-eight,
+square, or deterministic random-waypoint pattern against that fixture's
+window, then maps the result to 8-bit DMX. Centers and widths are fractions of
+the allowed window, and cycle duration is beat-based. A group without a
+movement setting holds its last position. Blackout freezes movement and keeps
+pan/tilt at their last values while other channels are blacked out.
+
 Intensity is applied once: if a fixture has a dimmer channel, brightness is
 placed there rather than multiplying both colour and dimmer.
 

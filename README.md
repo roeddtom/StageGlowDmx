@@ -216,6 +216,32 @@ your fixture's manual/revision before enabling USB. The Barwash H001 map is
 documented in its [manual](https://www.manualslib.com/manual/3457847/Algam-Lighting-Barwash-244.html?page=22);
 the Eurolite maps follow the supplied channel order.
 
+## Moving-head movement
+
+The **Equinox Fusion 50 MKIII (9ch)** template maps CH1 Pan, CH2 Tilt, CH3
+Master Dimmer, CH4-7 RGBW, CH8 Pan/Tilt Speed, and CH9 Reset. It is intended for
+the fixture's 9-channel mode. CH8 is set to 255 as a slow-speed starting
+assumption; the manual does not specify which end of the speed scale is slower,
+so verify the setting locally. CH9 stays at 0, outside its documented reset
+range of 150-200. See the [Fusion 50 MKIII manual, page 5](https://www.easymanua.ls/equinox-systems/fusion-50-mkiii/manual?p=5).
+
+On each patched moving fixture, set a **Pan/Tilt safe area** as percentages of
+the fixture's full DMX travel. New movers start with 25-75% on both axes; these
+are only software limits, not a guarantee of clearance. Adjust them for the
+fixture's mounting orientation and the actual stage, and test with the area
+clear before enabling USB. Blackout holds the last pan/tilt values while
+extinguishing the light.
+
+Atmosphere groups containing moving fixtures can optionally add a **circle**,
+**smooth pan sweep**, **Horizontal Scan**, **Vertical Scan**,
+**Horizontal Figure 8**, **Horizontal Triple 8**, **Vertical Triple 8**,
+**Square**, or **smooth random waypoints**. Center is a position within each
+fixture's safe window; width/height are fractions of that window. The
+beat-based period controls the cycle or waypoint interval. A group without
+movement holds its last position, including when switching to a static mood.
+Base and Effect moods do not move fixtures. Movement and color/intensity
+continue together in one Atmosphere; no separate movement playback is needed.
+
 ## Test moods through USB
 
 Connect an original **ENTTEC DMX USB PRO** or **Eurolite USB-DMX512 PRO MK2** to the computer running the Go service
@@ -259,7 +285,7 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
 
 ## Run a show
 
-1. On **Show**, choose 8-12 mood buttons and assign their moods in order.
+1. On **Show**, choose 8-24 mood buttons and assign their moods in order.
    Choose a dedicated low-light **Pause** mood, or create the supplied starting
    point (static warm lighting at 10% intensity with UV off). Adjust its settings
    in Moods for your fixtures and stage. Unassigned buttons are disabled.

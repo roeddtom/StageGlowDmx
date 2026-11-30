@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
-  channelKinds, makeId, makeTemplate, templates, validateConfig,
+  channelKinds, defaultMovementLimits, hasMovement, makeId, makeTemplate, templates, validateConfig,
   type ChannelKind, type Config, type Fixture, type Group, type Loadout, type Profile, type ProfileChannel, type RuntimeState,
 } from '../model'
 import { Moods, type SimulationCommand } from './Moods'
@@ -418,10 +418,14 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
     event.preventDefault()
     if (!fixtureDraft || !currentLoadout) return
     const exists = currentLoadout.fixtures.some((fixture) => fixture.id === fixtureDraft.id)
+    const profile = config.profiles.find((item) => item.id === fixtureDraft.profileId)
+    const fixture = { ...fixtureDraft }
+    if (hasMovement(profile)) fixture.movementLimits ??= defaultMovementLimits()
+    else delete fixture.movementLimits
     const next = {
       ...config,
       loadouts: config.loadouts.map((loadout) => loadout.id === currentLoadout.id
-        ? { ...loadout, fixtures: exists ? loadout.fixtures.map((fixture) => fixture.id === fixtureDraft.id ? fixtureDraft : fixture) : [...loadout.fixtures, fixtureDraft] }
+        ? { ...loadout, fixtures: exists ? loadout.fixtures.map((item) => item.id === fixture.id ? fixture : item) : [...loadout.fixtures, fixture] }
         : loadout),
     }
     const errors = validateConfig(next)
@@ -461,6 +465,11 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
     if (!profileDraft || profileDraft.footprint >= 512) return
     setProfileDraft({ ...profileDraft, channels: [...profileDraft.channels, { offset: profileDraft.footprint, kind: 'fixed', value: 0 }], footprint: profileDraft.footprint + 1 })
   }
+  const fixtureProfile = config.profiles.find((profile) => profile.id === fixtureDraft?.profileId)
+  const fixtureLimits = fixtureDraft?.movementLimits ?? defaultMovementLimits()
+  const updateFixtureLimits = (patch: Partial<NonNullable<Fixture['movementLimits']>>) => {
+    if (fixtureDraft) setFixtureDraft({ ...fixtureDraft, movementLimits: { ...fixtureLimits, ...patch } })
+  }
 
   return <div className="fixtures-page">
     <SectionHeading kicker="RIG CONFIGURATION" title="Fixtures" description="Define fixture channel maps, organize groups, and patch your active rig. Collapse sections you rarely change; StageGlow remembers which are open on this device." />
@@ -470,7 +479,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
       action={<button className="button primary" onClick={() => {
         setProfileDraft(makeTemplate('Custom fixture', ['white'])); setProfileMessage('')
       }}>New custom profile</button>}
-      help={<><p>Create a custom profile without a template, or expand this section to choose a template such as White spot (1ch). Set the channel count and map every function using your fixture manual.</p><p><strong>Templates are suggestions, not fixture maps.</strong> Confirm channel order, shutter behavior, and safe values against the fixture manual before use.</p></>}>
+      help={<><p>Create a custom profile without a template, or choose a fixture template such as White spot (1ch) or Equinox Fusion 50 MKIII (9ch).</p><p><strong>Templates are starting points, not proof of fixture compatibility.</strong> Confirm channel order, shutter behavior, and safe values against the fixture manual before physical output.</p></>}>
       <div className="template-actions">
         <span className="tiny-label">START A TEMPLATE</span>
         <div className="button-row">{templates.map((template) => <button className="button small" key={template.name} onClick={() => {
@@ -480,7 +489,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
       <div className="profile-grid">
         {config.profiles.length === 0 && <div className="empty-state">No profiles saved. Create a custom profile or choose a template to begin.</div>}
         {config.profiles.map((profile) => <article className="profile-card" key={profile.id}>
-          <div className="card-title-row"><div><h3>{profile.name}</h3><span className="subtle">{profile.footprint} channels</span></div><span className="profile-tag">{profile.channels.some((channel) => channel.kind === 'red') ? 'RGB PROFILE' : 'WHITE PROFILE'}</span></div>
+          <div className="card-title-row"><div><h3>{profile.name}</h3><span className="subtle">{profile.footprint} channels</span></div><span className="profile-tag">{hasMovement(profile) ? 'MOVING RGB' : profile.channels.some((channel) => channel.kind === 'red') ? 'RGB PROFILE' : 'WHITE PROFILE'}</span></div>
           <div className="channel-chips">{profile.channels.slice().sort((a, b) => a.offset - b.offset).map((channel) => <span className={`channel-chip ${channel.kind}`} key={channel.offset}><b>{channel.offset}</b> {channel.kind === 'fixed' ? `fixed ${channel.value}` : channel.kind}</span>)}</div>
           <div className="card-actions"><button className="text-button" onClick={() => { setProfileDraft(structuredClone(profile)); setProfileMessage('') }}>Edit map</button><button className="text-button danger-text" onClick={() => deleteProfile(profile)}>Delete</button></div>
         </article>)}
@@ -488,7 +497,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
     </Panel>
       {profileDraft && <div className="panel editor-box">
         <div className="editor-title"><div><div className="section-kicker">PROFILE EDITOR</div><h3>{config.profiles.some((item) => item.id === profileDraft.id) ? 'Edit profile' : 'New fixture profile'}</h3></div><button className="text-button" onClick={() => setProfileDraft(null)}>Cancel</button></div>
-        {!config.profiles.some((item) => item.id === profileDraft.id) && <div className="template-warning">Confirm channel order, shutter behavior, and safe values against the fixture manual before use. For a one-channel spot, map its intensity channel as <strong>white</strong>.</div>}
+        {!config.profiles.some((item) => item.id === profileDraft.id) && <div className="template-warning">Confirm channel order, shutter behavior, and safe values against the fixture manual before use. For a one-channel spot, map its intensity channel as <strong>white</strong>. The Fusion 50 MKIII 9ch template maps CH1 Pan, CH2 Tilt, CH3 Dimmer, CH4-7 RGBW, CH8 speed (preset to 255), and CH9 reset (held at 0, outside the reset range). Confirm the speed setting and reset range in the manual before enabling output.</div>}
         <div className="form-grid two">
           {input('Profile name', profileDraft.name, (name) => setProfileDraft({ ...profileDraft, name }))}
           {input('Footprint (channels)', profileDraft.footprint, (raw) => {
@@ -516,7 +525,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
           </div>)}
         </div>
         <button className="button small" onClick={addChannel} disabled={profileDraft.footprint >= 512}>Add fixed channel</button>
-        <Help topic="Channel mapping tips"><p>Offsets start at 0: channel 1 is offset 0. Fixed channels are separate profile settings, not mood controls. On the SLIMPAR1210 QUAD, offsets 5, 6 and 7 are Strobe, Effect and Speed; leave all three at 0 for steady, mood-controlled lighting.</p><p>Repeated colour channels follow the same mood colour on every emitter. Use only one master dimmer; on a white-only bar, map Left and Right dimmers as white. White-only fixtures follow mood intensity and ignore colour. Keep strobe, presets, programs and speed fixed at their manual's no-effect values. BARWASH 244 uses H001 mode for this eight-channel profile, not E001.</p></Help>
+        <Help topic="Channel mapping tips"><p>Offsets start at 0: channel 1 is offset 0. Fixed channels are separate profile settings, not mood controls. On the SLIMPAR1210 QUAD, offsets 5, 6 and 7 are Strobe, Effect and Speed; leave all three at 0 for steady, mood-controlled lighting.</p><p>Repeated colour channels follow the same mood colour on every emitter. Use only one master dimmer; on a white-only bar, map Left and Right dimmers as white. White-only fixtures follow mood intensity and ignore colour. Keep strobe, presets, programs and speed fixed at their manual's no-effect values. BARWASH 244 uses H001 mode for this eight-channel profile, not E001.</p><p>The Fusion 50 MKIII template is for its documented 9-channel mode. Its CH9 reset function is held at 0, and its CH8 pan/tilt speed is set to 255 as a slow-speed starting assumption; the manual does not state the direction of that speed scale, so verify it on the fixture before use.</p></Help>
         <div className="form-grid two mix-row">
           {input('White contribution (0-1)', profileDraft.whiteMix, (raw) => setProfileDraft({ ...profileDraft, whiteMix: Number(raw) }), { type: 'number', min: 0, max: 1, step: 0.01 })}
           {input('Amber contribution (0-1)', profileDraft.amberMix, (raw) => setProfileDraft({ ...profileDraft, amberMix: Number(raw) }), { type: 'number', min: 0, max: 1, step: 0.01 })}
@@ -568,10 +577,26 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
             <div className="editor-title"><div><div className="section-kicker">PATCH FIXTURE</div><h3>{currentLoadout.fixtures.some((item) => item.id === fixtureDraft.id) ? 'Edit fixture' : 'Add fixture'}</h3></div><button type="button" className="text-button" onClick={() => setFixtureDraft(null)}>Cancel</button></div>
             <div className="form-grid two">
               {input('Fixture name', fixtureDraft.name, (name) => setFixtureDraft({ ...fixtureDraft, name }))}
-              <label className="field">Profile<select value={fixtureDraft.profileId} onChange={(event) => setFixtureDraft({ ...fixtureDraft, profileId: event.target.value })}><option value="">Choose profile</option>{config.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} ({profile.footprint}ch)</option>)}</select></label>
+              <label className="field">Profile<select value={fixtureDraft.profileId} onChange={(event) => {
+                const profileId = event.target.value
+                const profile = config.profiles.find((item) => item.id === profileId)
+                setFixtureDraft({
+                  ...fixtureDraft, profileId,
+                  movementLimits: profile && hasMovement(profile) ? fixtureDraft.movementLimits ?? defaultMovementLimits() : undefined,
+                })
+              }}><option value="">Choose profile</option>{config.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} ({profile.footprint}ch)</option>)}</select></label>
               {input('Start address', fixtureDraft.startAddress, (raw) => setFixtureDraft({ ...fixtureDraft, startAddress: Number(raw) }), { type: 'number', min: 1, max: 512 })}
               <label className="field">Group<select value={fixtureDraft.groupId} onChange={(event) => setFixtureDraft({ ...fixtureDraft, groupId: event.target.value })}><option value="">Choose group</option>{config.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
             </div>
+            {hasMovement(fixtureProfile) && <>
+              <div className="template-warning">Set a restricted pan/tilt working area for this fixture before enabling physical output. These defaults are only a starting point; verify the stage, mounting orientation, and clearances in person.</div>
+              <div className="form-grid two">
+                {input('Pan safe minimum (%)', Math.round(fixtureLimits.panMin * 100), (raw) => updateFixtureLimits({ panMin: Number(raw) / 100 }), { type: 'number', min: 0, max: 100 })}
+                {input('Pan safe maximum (%)', Math.round(fixtureLimits.panMax * 100), (raw) => updateFixtureLimits({ panMax: Number(raw) / 100 }), { type: 'number', min: 0, max: 100 })}
+                {input('Tilt safe minimum (%)', Math.round(fixtureLimits.tiltMin * 100), (raw) => updateFixtureLimits({ tiltMin: Number(raw) / 100 }), { type: 'number', min: 0, max: 100 })}
+                {input('Tilt safe maximum (%)', Math.round(fixtureLimits.tiltMax * 100), (raw) => updateFixtureLimits({ tiltMax: Number(raw) / 100 }), { type: 'number', min: 0, max: 100 })}
+              </div>
+            </>}
             <div className="editor-footer"><button className="button primary" type="submit">Apply fixture</button><span>Address conflicts and invalid references are rejected.</span></div>
           </form>}
         </>}

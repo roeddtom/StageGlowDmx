@@ -40,8 +40,13 @@ func TestMoodValidation(t *testing.T) {
 		"fade":               func(c *Config) { c.Moods[0].CrossfadeSeconds = math.Inf(1) },
 		"hue variance":       func(c *Config) { c.Moods[0].HueVariance = 0.16 },
 		"negative hue":       func(c *Config) { c.Moods[0].HueVariance = -0.01 },
-		"null groups":        func(c *Config) { c.Moods[0].Groups = nil },
-		"null moods":         func(c *Config) { c.Moods = nil },
+		"movement pattern":   func(c *Config) { c.Moods[0].Groups[0].Movement = &Movement{Pattern: "strobe", PeriodBeats: 8} },
+		"movement range": func(c *Config) {
+			c.Moods[0].Groups[0].Movement = &Movement{Pattern: "circle", PanRange: 1.1, PeriodBeats: 8}
+		},
+		"movement period": func(c *Config) { c.Moods[0].Groups[0].Movement = &Movement{Pattern: "circle", PeriodBeats: 0.5} },
+		"null groups":     func(c *Config) { c.Moods[0].Groups = nil },
+		"null moods":      func(c *Config) { c.Moods = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := moodRig()
@@ -50,6 +55,38 @@ func TestMoodValidation(t *testing.T) {
 				t.Fatal("invalid mood accepted")
 			}
 		})
+	}
+}
+
+func TestMovementIsAtmosphereOnly(t *testing.T) {
+	for _, moodType := range []string{"base", "effect"} {
+		c := moodRig()
+		c.Moods[0].Type = moodType
+		if moodType == "effect" {
+			c.Moods[0].Effect = &Effect{Pattern: "swell", Activation: "timed", DurationBeats: 4}
+		}
+		c.Moods[0].Groups[0].ColorMode = "static"
+		c.Moods[0].Groups[0].Palette = []string{"#ffffff"}
+		c.Moods[0].Groups[0].Movement = &Movement{Pattern: "sweep", PanCenter: 0.5, TiltCenter: 0.5, PanRange: 0.2, TiltRange: 0.2, PeriodBeats: 8}
+		if c.Validate() == nil {
+			t.Fatalf("%s mood accepted movement", moodType)
+		}
+	}
+}
+
+func TestSupportedMovementPatternsValidate(t *testing.T) {
+	for _, pattern := range []string{
+		"circle", "sweep", "random", "horizontal-scan", "vertical-scan",
+		"horizontal-figure-eight", "horizontal-triple-eight", "vertical-triple-eight", "square",
+	} {
+		c := moodRig()
+		c.Moods[0].Groups[0].Movement = &Movement{
+			Pattern: pattern, PanCenter: 0.5, TiltCenter: 0.5,
+			PanRange: 0.5, TiltRange: 0.5, PeriodBeats: 8,
+		}
+		if err := c.Validate(); err != nil {
+			t.Errorf("%s rejected: %v", pattern, err)
+		}
 	}
 }
 
@@ -102,5 +139,29 @@ func TestMoodStoreRoundTripAndIsolation(t *testing.T) {
 	copy.Moods[0].Groups[0].Palette[0] = "#000000"
 	if store.Get().Moods[0].Groups[0].Palette[0] != "#ff8000" {
 		t.Fatal("get leaked palette references")
+	}
+	c.Profiles[0].Footprint = 5
+	c.Profiles[0].Channels = append(c.Profiles[0].Channels, Channel{Offset: 3, Kind: "pan"}, Channel{Offset: 4, Kind: "tilt"})
+	c.Loadouts[0].Fixtures[0].StartAddress = 1
+	c.Moods[0].Groups[0].Movement = &Movement{Pattern: "circle", PeriodBeats: 8}
+	c.Loadouts[0].Fixtures[0].MovementLimits = &MovementLimits{PanMin: 0.2, PanMax: 0.8, TiltMin: 0.2, TiltMax: 0.8}
+	data, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := Decode(strings.NewReader(string(data)))
+	if err != nil || decoded.Moods[0].Groups[0].Movement.Pattern != "circle" ||
+		decoded.Loadouts[0].Fixtures[0].MovementLimits.PanMin != 0.2 {
+		t.Fatal("strict configuration decode lost movement settings", err)
+	}
+	if err := store.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	copy = store.Get()
+	copy.Moods[0].Groups[0].Movement.Pattern = "random"
+	copy.Loadouts[0].Fixtures[0].MovementLimits.PanMin = 0.5
+	if store.Get().Moods[0].Groups[0].Movement.Pattern != "circle" ||
+		store.Get().Loadouts[0].Fixtures[0].MovementLimits.PanMin != 0.2 {
+		t.Fatal("store leaked movement configuration references")
 	}
 }

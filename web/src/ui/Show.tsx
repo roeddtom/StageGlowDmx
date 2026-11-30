@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { emptyShow, makeMood, tapBPM, type Config, type RuntimeState } from '../model'
+import { emptyShow, makeMood, maxShowSlots, tapBPM, type Config, type RuntimeState } from '../model'
 import type { SimulationCommand } from './Moods'
 import { MicrophoneTempo } from './MicrophoneTempo'
 import { Heading, Help, Panel } from './Panel'
@@ -54,7 +54,7 @@ export function ShowSetup({ config, ready, onUpdate, onEnter }: Pick<Props, 'con
           const count = Number(event.target.value)
           if (layout.slots.slice(count).some(Boolean) && !window.confirm('Remove assignments from the last show buttons? The moods themselves will not be deleted.')) return
           onUpdate({ ...config, show: { ...layout, slots: Array.from({ length: count }, (_, i) => layout.slots[i] ?? '') } })
-        }}>{[8, 9, 10, 11, 12].map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
+        }}>{Array.from({ length: maxShowSlots - 7 }, (_, index) => index + 8).map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
         <label className="field">Low-light Pause mood<select value={layout.pauseMoodId} onChange={(event) => onUpdate({ ...config, show: { ...layout, pauseMoodId: event.target.value } })}><option value="">Unassigned</option>{moods.filter((mood) => mood.type !== 'base' && mood.type !== 'effect').map((mood) => <option key={mood.id} value={mood.id}>{mood.name}</option>)}</select></label>
       </div>
       <Help topic="About Pause">Pause is an Atmosphere: it keeps the selected Base for excluded groups. Exclude Front from Pause to retain Base front lighting. Included groups override the Base. Choose gentle static lighting with UV off.</Help>
@@ -138,19 +138,19 @@ export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onExit
         const mood = config.moods.find((item) => item.id === id)
         const isBase = mood?.type === 'base'
         const selected = Boolean(mood && (isBase ? runtime?.activeBaseMoodId : runtime?.activeMoodId) === mood.id)
-        if (mood?.type === 'effect') return <EffectButton key={index} mood={mood} active={effect?.id === mood.id} available={playable && !runtime?.blackout} busy={busy} onCommand={onCommand}
+        if (mood?.type === 'effect') return <div key={index} className="show-mood-slot" title={mood.name}><EffectButton mood={mood} active={effect?.id === mood.id} available={playable && !runtime?.blackout} busy={busy} onCommand={onCommand}
           className={`show-mood show-effect ${effect?.id === mood.id ? 'is-selected' : ''}`}>
           <span className="show-slot-number">{index + 1} / EFFECT</span>
           <strong>{mood.name}</strong>
           <span className="show-slot-state">{effect?.id === mood.id ? 'RUNNING' : mood.effect?.activation === 'hold' ? 'Hold (max 30s)' : mood.effect?.activation === 'toggle' ? 'Toggle on / off' : `${mood.effect?.durationBeats} beats / one-shot`}</span>
           <span className="show-palette" aria-hidden="true">{mood.groups.flatMap((group) => group.palette).slice(0, 8).map((color, i) => <i key={i} style={{ backgroundColor: color }} />)}</span>
-        </EffectButton>
-        return <button key={index} className={`show-mood ${isBase ? 'show-base' : ''} ${selected && !runtime?.blackout ? 'is-selected' : ''}`} data-command-pending={busy && playable && !!mood} disabled={!canPlay || !mood} aria-pressed={selected && !runtime?.blackout} onClick={() => { if (mood) void onCommand({ action: 'play', moodId: mood.id }) }}>
+        </EffectButton></div>
+        return <div key={index} className="show-mood-slot" title={mood?.name}><button className={`show-mood ${isBase ? 'show-base' : ''} ${selected && !runtime?.blackout ? 'is-selected' : ''}`} data-command-pending={busy && playable && !!mood} disabled={!canPlay || !mood} aria-pressed={selected && !runtime?.blackout} onClick={() => { if (mood) void onCommand({ action: 'play', moodId: mood.id }) }}>
           <span className="show-slot-number">{index + 1}{isBase ? ' / BASE' : ''}</span>
           <strong>{mood?.name ?? 'Unassigned'}</strong>
           <span className="show-slot-state">{selected ? (runtime?.blackout ? 'Tap to resume' : 'PLAYING') : mood ? isBase ? 'Static fallback' : `${mood.beatsPerChange} beats` : 'Assign in Show setup'}</span>
           {mood && <span className="show-palette" aria-hidden="true">{mood.groups.flatMap((group) => group.palette).slice(0, 8).map((color, i) => <i key={i} style={{ backgroundColor: color }} />)}</span>}
-        </button>
+        </button></div>
       })}
     </div>
     <div className="show-fixed" aria-label="Fixed performance buttons">
