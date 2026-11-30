@@ -1,0 +1,56 @@
+import { it } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const css = readFileSync(new URL('./ui/styles.css', import.meta.url), 'utf8')
+const show = readFileSync(new URL('./ui/Show.tsx', import.meta.url), 'utf8')
+
+function rule(selector) {
+  const body = css.split(`${selector} {`)[1]?.split('}')[0]
+  assert.ok(body, `Missing ${selector}`)
+  return Object.fromEntries(body.split(';').filter(part => part.includes(':')).map(part => part.trim().split(/:\s*/)))
+}
+
+function luminance(hex) {
+  const rgb = hex.slice(1).match(/../g).map(value => {
+    const channel = parseInt(value, 16) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722
+}
+
+function contrast(a, b) {
+  const values = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (values[0] + 0.05) / (values[1] + 0.05)
+}
+
+it('keeps Show mood types distinct and readable both idle and selected', () => {
+  const idleFills = new Set()
+  const selectedFills = new Set()
+  for (const type of ['atmosphere', 'base', 'effect']) {
+    const idle = rule(`.show-mood.show-${type}`)
+    const selected = { ...idle, ...rule(`.show-mood.show-${type}.is-selected`) }
+    idleFills.add(idle.background)
+    selectedFills.add(selected.background)
+    assert.notEqual(idle.background, selected.background)
+    assert.ok(selected['box-shadow'], `${type} needs a non-colour selected indicator`)
+    for (const state of [idle, selected]) {
+      assert.ok(contrast(state.color, state.background) >= 4.5, `${type} text must meet WCAG AA`)
+      assert.ok(contrast(state['border-color'], state.background) >= 3, `${type} boundary must remain visible`)
+    }
+  }
+  assert.equal(idleFills.size, 3)
+  assert.equal(selectedFills.size, 3)
+  assert.ok(!idleFills.has(rule('.show-mood').background), 'Unassigned slots stay neutral')
+  assert.ok(!idleFills.has(rule('.show-pause').background), 'Pause stays separate from mood types')
+  assert.equal(rule('.show-mood.show-base')['border-style'], 'dashed')
+  assert.equal(rule('.show-slot-number').color, 'inherit')
+})
+
+it('labels Show types without colouring legacy atmospheres or unassigned slots as Base', () => {
+  assert.ok(show.includes("isBase ? 'show-base' : mood ? 'show-atmosphere' : ''"))
+  assert.ok(show.includes("' / ATMOSPHERE'"))
+  assert.ok(show.includes('/ TEMP EFFECT'))
+  assert.ok(show.includes('selected && !runtime?.blackout'))
+  assert.ok(show.includes('data-command-pending={busy && playable && !!mood}'))
+})

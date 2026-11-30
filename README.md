@@ -97,9 +97,11 @@ with one temporary Effect over the top.
   **No base** fades out the base using its current crossfade duration and leaves
   the Atmosphere running. Uncovered groups become dark.
 
-Both selections have independent selected indicators. In Show, Base buttons use
-a **BASE** label and dashed border; they occupy any ordinary grid position you
-assign. The compact top strip includes **No base**.
+Both selections have independent selected indicators. In Show, Atmosphere buttons
+are teal with an **ATMOSPHERE** label; Base buttons are violet with a **BASE** label
+and dashed border. Selected buttons retain their type colour with a brighter fill
+and inset ring. They occupy any ordinary grid position you assign; unassigned
+slots are neutral. The compact top strip includes **No base**.
 
 Pause must be an Atmosphere. It leaves the Base selected, but its included groups
 still override the Base: exclude Front from Pause to preserve Base front lighting.
@@ -118,7 +120,8 @@ latches blackout; changing a Pause mood to Base or Effect clears its Pause assig
 
 Choose **Moods > New effect**, select groups and target intensities, then save.
 Effects can be assigned to any Show button alongside Base and Atmosphere moods;
-their buttons have a gold border and an **EFFECT** label.
+their buttons are orange with a **TEMP EFFECT** label, distinct from saved
+Atmosphere/Base selections and the fixed amber Pause control.
 
 | Pattern | Behaviour |
 |---|---|
