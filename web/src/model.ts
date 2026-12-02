@@ -1,4 +1,4 @@
-export const channelKinds = ['red', 'green', 'blue', 'white', 'amber', 'uv', 'dimmer', 'pan', 'tilt', 'fixed'] as const
+export const channelKinds = ['red', 'green', 'blue', 'white', 'amber', 'uv', 'dimmer', 'pan', 'tilt', 'fixed', 'pilot150-shutter'] as const
 export type ChannelKind = (typeof channelKinds)[number]
 
 export type ProfileChannel = {
@@ -37,7 +37,15 @@ export type MoodGroup = {
   intensityMax: number
   uv: number
   movement?: Movement
+  wheels?: PilotWheels
 }
+export type PilotWheels = {
+  color: 'white' | 'red' | 'yellow' | 'light-green' | 'pink' | 'uv' | 'cyan' | 'green' | 'blue' | 'orange' | 'palette'
+  gobo: 'open' | 'swirl' | 'tri-ring' | 'windmill' | 'multi-circle' | 'stars' | 'ring' | 'three-prong'
+  rotation: 'stopped' | 'direction1' | 'direction2'
+  speed: number
+}
+export const defaultPilotWheels = (): PilotWheels => ({ color: 'white', gobo: 'open', rotation: 'stopped', speed: 0 })
 export type Mood = {
   id: string
   name: string
@@ -165,6 +173,7 @@ export const templates: { name: string; kinds: ChannelKind[]; fixedValues?: Reco
   { name: 'RGBW', kinds: ['red', 'green', 'blue', 'white'] },
   { name: 'RGBWAUV', kinds: ['red', 'green', 'blue', 'white', 'amber', 'uv'] },
   { name: 'White spot (1ch)', kinds: ['white'] },
+  { name: 'PR Lighting Pilot 150 PR-2150 (8ch, 8-bit)', kinds: ['fixed', 'fixed', 'fixed', 'pilot150-shutter', 'pan', 'tilt', 'fixed', 'fixed'] },
   { name: 'Equinox Fusion 50 MKIII (9ch)', kinds: ['pan', 'tilt', 'dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed'], fixedValues: { 7: 255, 8: 0 }, blackoutValues: { 7: 255, 8: 0 } },
   { name: 'Algam Lighting SLIMPAR1210 QUAD (8ch)', kinds: ['dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed', 'fixed'] },
   { name: 'Algam Lighting BARWASH 244 (8ch H001)', kinds: ['dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed', 'fixed'] },
@@ -189,6 +198,18 @@ export function makeTemplate(name: string, kinds: ChannelKind[]): Profile {
 export function hasMovement(profile: Profile | undefined): boolean {
   return Boolean(profile?.channels.some((channel) => channel.kind === 'pan') &&
     profile?.channels.some((channel) => channel.kind === 'tilt'))
+}
+
+export function hasPilotWheels(profile: Profile | undefined): boolean {
+  if (!profile || profile.footprint !== 8 || profile.channels.length !== 8) return false
+  const kinds = ['fixed', 'fixed', 'fixed', 'pilot150-shutter', 'pan', 'tilt', 'fixed', 'fixed']
+  return kinds.every((kind, offset) => {
+    const matches = profile.channels.filter((channel) => channel.offset === offset)
+    if (matches.length !== 1 || matches[0].kind !== kind) return false
+    const ch = matches[0]
+    return kind === 'fixed' ? ch.value === 0 && (ch.blackoutValue === undefined || ch.blackoutValue === 0)
+      : ch.value === undefined && ch.blackoutValue === undefined
+  })
 }
 
 export function defaultMovementLimits(): MovementLimits {
@@ -307,7 +328,7 @@ export function validateConfig(input: unknown): string[] {
         errors.push(`Profile "${profile.name}" has an unsupported channel kind.`)
         continue
       }
-      if (['dimmer', 'pan', 'tilt'].includes(channel.kind) && kinds.has(channel.kind)) {
+      if (['dimmer', 'pan', 'tilt', 'pilot150-shutter'].includes(channel.kind) && kinds.has(channel.kind)) {
         errors.push(channel.kind === 'dimmer' ? `Profile "${profile.name}" repeats its master dimmer channel.` : `Profile "${profile.name}" repeats its ${channel.kind} channel.`)
       }
       if (channel.kind !== 'fixed') kinds.add(channel.kind)
@@ -318,10 +339,12 @@ export function validateConfig(input: unknown): string[] {
       if (channel.blackoutValue !== undefined && !isIntegerIn(channel.blackoutValue, 0, 255)) {
         errors.push(`Profile "${profile.name}" has an invalid blackout value.`)
       }
+      if (channel.kind === 'pilot150-shutter' && (channel.value !== undefined || channel.blackoutValue !== undefined)) errors.push(`Profile "${profile.name}" Pilot 150 shutter cannot have fixed or blackout values.`)
     }
     if (offsets.size !== profile.footprint) errors.push(`Profile "${profile.name}" must define every offset from 0 to ${profile.footprint - 1}.`)
     if (kinds.has('pan') !== kinds.has('tilt')) errors.push(`Profile "${profile.name}" must define both pan and tilt channels.`)
-    if (['red', 'green', 'blue'].some((kind) => kinds.has(kind)) || !kinds.has('white')) {
+    if (kinds.has('pilot150-shutter') && ['red', 'green', 'blue', 'white', 'amber', 'uv', 'dimmer'].some((kind) => kinds.has(kind))) errors.push(`Profile "${profile.name}" Pilot 150 shutter cannot be combined with other lighting channels.`)
+    if (['red', 'green', 'blue'].some((kind) => kinds.has(kind)) || (!kinds.has('white') && !kinds.has('pilot150-shutter'))) {
       for (const kind of ['red', 'green', 'blue']) if (!kinds.has(kind)) errors.push(`Profile "${profile.name}" needs a ${kind} channel for RGB lighting.`)
     }
     if (!isFiniteIn(profile.whiteMix, 0, 1)) errors.push(`Profile "${profile.name}" white mix must be 0-1.`)
@@ -408,7 +431,7 @@ export function validateConfig(input: unknown): string[] {
       if (!Array.isArray(mood.groups)) { errors.push('Mood groups must be an array.'); continue }
       const assigned = new Set<string>()
       for (const rawGroup of mood.groups) {
-        if (!checkShape(rawGroup, 'Mood group', ['groupId', 'colorMode', 'palette', 'intensityMin', 'intensityMax', 'uv'], ['movement'])) continue
+        if (!checkShape(rawGroup, 'Mood group', ['groupId', 'colorMode', 'palette', 'intensityMin', 'intensityMax', 'uv'], ['movement', 'wheels'])) continue
         const group = rawGroup as MoodGroup
         if (!groupIds.has(group.groupId) || assigned.has(group.groupId)) errors.push('Mood must reference each existing group at most once.')
         assigned.add(group.groupId)
@@ -421,6 +444,13 @@ export function validateConfig(input: unknown): string[] {
           errors.push('Intensity must be an ordered range from 0 to 1.')
         }
         if (!isFiniteIn(group.uv, 0, 1)) errors.push('UV must be 0-1.')
+        if (group.wheels !== undefined && checkShape(group.wheels, 'Pilot 150 wheels', ['color', 'gobo', 'rotation', 'speed'])) {
+          const w = group.wheels
+          if (!['white', 'red', 'yellow', 'light-green', 'pink', 'uv', 'cyan', 'green', 'blue', 'orange', 'palette'].includes(w.color)) errors.push('Pilot 150 wheel colour is unsupported.')
+          if (!['open', 'swirl', 'tri-ring', 'windmill', 'multi-circle', 'stars', 'ring', 'three-prong'].includes(w.gobo)) errors.push('Pilot 150 gobo is unsupported.')
+          if (!['stopped', 'direction1', 'direction2'].includes(w.rotation) || !isFiniteIn(w.speed, 0, 1)) errors.push('Pilot 150 rotation or speed is invalid.')
+          if (mood.type === 'effect' && !mood.effect?.overrideColour) errors.push('Intensity-only effects cannot override wheels.')
+        }
         if (group.movement !== undefined) {
           if (mood.type === 'base' || mood.type === 'effect') errors.push('Only atmosphere moods may define movement.')
           if (checkShape(group.movement, 'Group movement', ['pattern', 'panCenter', 'tiltCenter', 'panRange', 'tiltRange', 'periodBeats'])) {

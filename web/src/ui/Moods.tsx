@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { hasMovement, makeEffect, makeId, makeMood, makeMoodGroup, makeMovement, maxHueVariance, randomBrightColor, removeMood, tapBPM, validateConfig, type Config, type Mood, type MoodGroup, type RuntimeState } from '../model'
+import { defaultPilotWheels, hasMovement, hasPilotWheels, makeEffect, makeId, makeMood, makeMoodGroup, makeMovement, maxHueVariance, randomBrightColor, removeMood, tapBPM, validateConfig, type Config, type Mood, type MoodGroup, type PilotWheels, type RuntimeState } from '../model'
 import { MoodSlider } from './MoodSlider'
 import { Heading, Help, Panel } from './Panel'
 import { EffectButton } from './EffectButton'
@@ -41,6 +41,7 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
   const hardware = runtime?.outputEnabled === true
   const loadout = config.loadouts.find((item) => item.id === config.activeLoadoutId)
   const movingGroups = new Set(loadout?.fixtures.filter((fixture) => hasMovement(config.profiles.find((profile) => profile.id === fixture.profileId))).map((fixture) => fixture.groupId) ?? [])
+  const wheelGroups = new Set(loadout?.fixtures.filter((fixture) => hasPilotWheels(config.profiles.find((profile) => profile.id === fixture.profileId))).map((fixture) => fixture.groupId) ?? [])
   const unpatchedGroups = active?.groups.filter((group) => !loadout?.fixtures.some((fixture) => fixture.groupId === group.groupId))
   useEffect(() => {
     if (!tempoDirty) setTempoInput(String(config.bpm))
@@ -119,9 +120,13 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
           if (fixed && draft.groups.some((group) => group.colorMode !== 'static' || group.palette.length !== 1 || group.intensityMin !== group.intensityMax || group.movement) &&
             !window.confirm('Use static group targets and remove any movement? Each group will keep its first colour and minimum intensity as a fixed level.')) return
           const { effect, ...rest } = draft
+          const nextEffect = type === 'effect' ? effect ?? makeEffect([]).effect : undefined
+          if (type === 'effect' && !nextEffect?.overrideColour && draft.groups.some((group) => group.wheels) &&
+            !window.confirm('An intensity-only Effect cannot override wheels. Remove these wheel settings?')) return
           setDraft({ ...rest, type, ...(type === 'effect' ? { effect: effect ?? makeEffect([]).effect } : {}), hueVariance: fixed ? 0 : draft.hueVariance, groups: fixed ? draft.groups.map((group) => {
             const { movement: _movement, ...restGroup } = group
-            return { ...restGroup, colorMode: 'static', palette: group.palette.slice(0, 1), intensityMax: group.intensityMin }
+            const { wheels, ...withoutWheels } = restGroup
+            return { ...withoutWheels, ...(type !== 'effect' || nextEffect?.overrideColour ? { wheels } : {}), colorMode: 'static', palette: group.palette.slice(0, 1), intensityMax: group.intensityMin }
           }) : draft.groups })
         }}><option value="atmosphere">Atmosphere</option><option value="base">Base (static fallback)</option><option value="effect">Effect (temporary overlay)</option></select></label>
         {effectDraft && draft.effect && <>
@@ -129,7 +134,11 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
           <label className="field">Activation<select value={draft.effect.activation} onChange={(event) => setDraft({ ...draft, effect: { ...draft.effect!, activation: event.target.value as NonNullable<Mood['effect']>['activation'] } })}><option value="timed">Timed one-shot</option><option value="hold">Hold (30s safety limit)</option><option value="toggle">Toggle on/off</option></select></label>
           <label className="field">{draft.effect.activation === 'timed' ? 'Duration (beats)' : 'Envelope length (beats)'}<input type="number" min="0.25" max="128" step="0.25" value={draft.effect.durationBeats} onChange={(event) => setDraft({ ...draft, effect: { ...draft.effect!, durationBeats: Number(event.target.value) } })} /></label>
           {draft.effect.pattern === 'pulse' && <label className="field">Pulse cycle (beats)<input type="number" min="0.25" max="128" step="0.25" value={draft.beatsPerChange} onChange={(event) => setDraft({ ...draft, beatsPerChange: Number(event.target.value) })} /></label>}
-          <label className="check-label"><input type="checkbox" checked={draft.effect.overrideColour} onChange={(event) => setDraft({ ...draft, effect: { ...draft.effect!, overrideColour: event.target.checked } })} /> Override colour and UV (otherwise intensity only)</label>
+          <label className="check-label"><input type="checkbox" checked={draft.effect.overrideColour} onChange={(event) => {
+            const checked = event.target.checked
+            if (!checked && draft.groups.some((group) => group.wheels) && !window.confirm('Remove this Effect’s wheel overrides?')) return
+            setDraft({ ...draft, effect: { ...draft.effect!, overrideColour: checked }, groups: checked ? draft.groups : draft.groups.map(({ wheels: _wheels, ...group }) => group) })
+          }} /> Override colour and UV (otherwise intensity only)</label>
         </>}
         {!fixedDraft && <label className="field">Change every (beats)<input type="number" min="0.25" max="128" step="0.25" value={draft.beatsPerChange} onChange={(event) => setDraft({ ...draft, beatsPerChange: Number(event.target.value) })} /></label>}
         {!fixedDraft && <MoodSlider label="Smoothness" value={draft.smoothness} min={0.05} max={1} step={0.05} endpoints={['Glide then hold', 'Continuous glide']} help="Controls how much of each change interval is spent gliding to the next colour and intensity target. At 1, the glide lasts the whole interval. Lower values reach the target sooner, then hold. This does not change the interval's tempo." onChange={(smoothness) => setDraft({ ...draft, smoothness })} />}
@@ -148,6 +157,23 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
           })} /> Include {group.name}</label>
           {!settings && <p className="subtle">{effectDraft ? 'This effect leaves the group unchanged.' : baseDraft ? 'No Base lighting for this group.' : 'This group uses the selected Base, or stays dark if the Base does not include it.'}</p>}
           {settings && <>
+            {settings.wheels && !wheelGroups.has(group.id) && <p className="subtle">Saved Pilot 150 wheel settings are inactive: no compatible fixture is patched in this group in the active loadout.</p>}
+            {wheelGroups.has(group.id) && (!effectDraft || draft.effect?.overrideColour) && <div className="movement-editor">
+              <h3>Wheels — Pilot 150</h3>
+              <p className="subtle">Only exact Pilot 150 8-bit template fixtures use these settings. Other fixtures are unchanged. Palette matching is approximate and never selects UV automatically. Changes switch immediately, not by crossfade. Direction 1/2 depends on installation; verify on the fixture. Blackout stops rotation. Effects with colour override replace wheels until the effect ends; intensity-only Effects leave them unchanged.</p>
+              <div className="form-grid two">
+                <label className="field">Wheel colour<select value={settings.wheels?.color ?? 'white'} onChange={(event) => editGroup(group.id, { wheels: { ...(settings.wheels ?? defaultPilotWheels()), color: event.target.value as PilotWheels['color'] } })}>
+                  <option value="white">Open white</option><option value="palette">Follow palette (approximate)</option><option value="red">Red</option><option value="yellow">Yellow</option><option value="light-green">Light green</option><option value="pink">Pink</option><option value="uv">UV</option><option value="cyan">Cyan</option><option value="green">Green</option><option value="blue">Blue</option><option value="orange">Orange</option>
+                </select></label>
+                <label className="field">Gobo<select value={settings.wheels?.gobo ?? 'open'} onChange={(event) => editGroup(group.id, { wheels: { ...(settings.wheels ?? defaultPilotWheels()), gobo: event.target.value as PilotWheels['gobo'] } })}>
+                  <option value="open">Open</option><option value="swirl">Swirl</option><option value="tri-ring">Tri-ring</option><option value="windmill">Windmill</option><option value="multi-circle">Multi-circle</option><option value="stars">Stars</option><option value="ring">Ring</option><option value="three-prong">Three-prong</option>
+                </select></label>
+                <label className="field">Gobo rotation<select value={settings.wheels?.rotation ?? 'stopped'} onChange={(event) => editGroup(group.id, { wheels: { ...(settings.wheels ?? defaultPilotWheels()), rotation: event.target.value as PilotWheels['rotation'] } })}>
+                  <option value="stopped">Stopped</option><option value="direction1">Direction 1</option><option value="direction2">Direction 2</option>
+                </select></label>
+                <MoodSlider label={`Gobo rotation speed - ${group.name}`} value={settings.wheels?.speed ?? 0} min={0} max={100} step={1} scale={100} unit="%" help="Sets slow to fast within the selected direction. Stopped ignores speed." onChange={(speed) => editGroup(group.id, { wheels: { ...(settings.wheels ?? defaultPilotWheels()), speed } })} />
+              </div>
+            </div>}
             <div className="form-grid two">
               {!fixedDraft && <label className="field">Colour mode - {group.name}<select value={settings.colorMode} onChange={(event) => editGroup(group.id, { colorMode: event.target.value as MoodGroup['colorMode'] })}><option value="static">Static (first colour)</option><option value="palette">Independent palette drift</option></select></label>}
               {(!effectDraft || draft.effect?.overrideColour) && <label className="field">UV - {group.name} (0-1)<input type="number" min="0" max="1" step="0.01" value={settings.uv} onChange={(event) => editGroup(group.id, { uv: Number(event.target.value) })} /></label>}

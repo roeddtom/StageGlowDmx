@@ -63,3 +63,17 @@ it('keeps the master vertical and reconnect restricted to live USB', () => {
   assert.ok(show.includes('disabled={!ready || busy || !hardware || runtime?.output.cleanupPending}'))
   assert.ok(show.includes('fault ? runtime.output.error'))
 })
+
+it('keeps the microphone first and status between it and the other toolbar controls', () => {
+  const toolbar = show.split('<header className="show-toolbar">')[1].split('</header>')[0]
+  const microphone = toolbar.indexOf('<MicrophoneTempo ')
+  const status = toolbar.indexOf('className={`show-status ')
+  const levels = toolbar.indexOf('className="show-levels"')
+  const tools = toolbar.indexOf('className="show-tools"')
+  assert.ok(microphone >= 0 && microphone < status && status < levels && levels < tools)
+  assert.equal(rule('.show-toolbar').display, 'flex')
+  assert.equal(rule('.show-toolbar')['flex-wrap'], 'wrap')
+  assert.equal(rule('.show-status').display, 'flex')
+  assert.equal(rule('.show-status')['flex-wrap'], 'wrap')
+  assert.ok(Number.parseInt(rule('.show-microphone .button, .show-microphone select')['min-height']) >= 44)
+})

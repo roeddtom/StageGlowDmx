@@ -48,6 +48,59 @@ func testEngine(t *testing.T, c config.Config) (*Engine, *time.Time) {
 	return e, &now
 }
 
+func TestPilot150ShutterAndSimulation(t *testing.T) {
+	c := testRig()
+	zero := 0
+	kinds := []string{"fixed", "fixed", "fixed", "pilot150-shutter", "pan", "tilt", "fixed", "fixed"}
+	p := &c.Profiles[0]
+	p.Footprint, p.Channels = len(kinds), nil
+	for offset, kind := range kinds {
+		ch := config.Channel{Offset: offset, Kind: kind}
+		if kind == "fixed" {
+			ch.Value, ch.BlackoutValue = &zero, &zero
+		}
+		p.Channels = append(p.Channels, ch)
+	}
+	for _, tc := range []struct {
+		intensity float64
+		expected  int
+	}{{0, 0}, {0.00001, 22}, {0.5, 66}, {1, 110}} {
+		actual, _ := render(*p, light{Intensity: tc.intensity}, 1, false, position{pan: 0.25, tilt: 0.75})
+		want := []int{0, 0, 0, tc.expected, 64, 191, 0, 0}
+		if !reflect.DeepEqual(actual, want) {
+			t.Fatalf("intensity %v: got %v want %v", tc.intensity, actual, want)
+		}
+	}
+	last := 0
+	for i := 1; i <= 10000; i++ {
+		actual, _ := render(*p, light{Intensity: float64(i) / 10000}, 1, false, position{})
+		if actual[3] < 22 || actual[3] > 110 || actual[3] < last {
+			t.Fatalf("unsafe or nonmonotonic shutter %d after %d", actual[3], last)
+		}
+		last = actual[3]
+	}
+	c.Loadouts[0].Fixtures = c.Loadouts[0].Fixtures[:1]
+	c.Moods[0].Groups[0].Palette = []string{"#0000ff"}
+	c.Moods[0].Groups[0].IntensityMin, c.Moods[0].Groups[0].IntensityMax = 1, 1
+	e, _ := testEngine(t, c)
+	e.SetMaster(0.5)
+	state := e.State()
+	if state.DMX[3] != 66 || state.Fixtures[0].Color != "#808080" {
+		t.Fatal("master or white-only simulation incorrect", state.Fixtures[0])
+	}
+	before := state.DMX
+	e.Blackout(true)
+	state = e.State()
+	if state.DMX[3] != 0 || state.DMX[4] != before[4] || state.DMX[5] != before[5] || state.Fixtures[0].Color != "#000000" {
+		t.Fatal("blackout must close shutter and hold position", state.Fixtures[0])
+	}
+	e.Blackout(false)
+	e.SetMaster(0)
+	if e.State().DMX[3] != 0 {
+		t.Fatal("zero master must close shutter")
+	}
+}
+
 func TestHueVarianceShiftsOnlyPaletteGroupsWithinBounds(t *testing.T) {
 	c := testRig()
 	c.Moods[0].HueVariance = 0.1

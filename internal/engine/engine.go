@@ -258,6 +258,9 @@ func (e *Engine) State() State {
 			value := values[fixture.ID]
 			currentPosition := e.positions[fixture.ID]
 			channels, unsupported := render(profile, value, e.master, e.blackout, currentPosition)
+			if config.Pilot150Wheels(profile) {
+				channels[0], channels[1], channels[2] = e.pilotWheelValues(fixture)
+			}
 			display := value
 			for i := range display.RGB {
 				display.RGB[i] *= e.master
@@ -637,7 +640,7 @@ func whiteOnly(profile config.Profile) bool {
 		if ch.Kind == "red" || ch.Kind == "green" || ch.Kind == "blue" {
 			return false
 		}
-		hasWhite = hasWhite || ch.Kind == "white"
+		hasWhite = hasWhite || ch.Kind == "white" || ch.Kind == "pilot150-shutter"
 	}
 	return hasWhite
 }
@@ -696,6 +699,13 @@ func render(profile config.Profile, value light, master float64, blackout bool, 
 			}
 		} else if ch.Kind == "pan" || ch.Kind == "tilt" {
 			channels[ch.Offset] = channel(mapped[ch.Kind])
+		} else if ch.Kind == "pilot150-shutter" {
+			if !blackout {
+				intensity := math.Max(0, math.Min(1, value.Intensity*master))
+				if intensity > 0 {
+					channels[ch.Offset] = 22 + int(math.Round(intensity*88))
+				}
+			}
 		} else if !blackout {
 			channels[ch.Offset] = channel(mapped[ch.Kind])
 		}

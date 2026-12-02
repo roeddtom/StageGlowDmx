@@ -114,9 +114,15 @@ export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onReco
   }
   return <main className={`show-screen ${runtime?.blackout ? 'is-blacked-out' : ''}`} aria-label="Show performance controls">
     <header className="show-toolbar">
+      <MicrophoneTempo bpm={config.bpm} available={ready && !!runtime && !fault} manualVersion={manualVersion} onTempo={(bpm) => onUpdate({ ...config, bpm })} />
       <div className={`show-status ${!runtime || fault ? 'show-warning' : ''}`} role="status">
         <strong>{!runtime ? 'DISCONNECTED - OUTPUT UNKNOWN' : fault ? 'USB FAULT - LIGHTS MAY STAY ON' : hardware ? 'USB OUTPUT' : 'SIMULATION - USB DISABLED'}</strong>
         <span title={fault ? runtime?.output.error : `Base: ${base?.name ?? 'None'} | Atmosphere: ${active?.name ?? 'None'} | Effect: ${effect?.name ?? 'None'}`}>{!runtime ? 'Server may still be running lights. No commands queued.' : fault ? runtime.output.error : `${runtime.blackout ? 'BLACKOUT' : 'Playing'}: ${active?.name ?? 'None'} | Base: ${base?.name ?? 'None'}${effect ? ` | FX: ${effect.name}` : ''}`}</span>
+      </div>
+      <div className="show-levels">
+        <button className="button show-no-base" data-command-pending={busy && playable && !!base} disabled={!canPlay || !base} onClick={() => void onCommand({ action: 'clear-base' })}>No base</button>
+        {effect && <button className="button show-no-base" disabled={!playable} onClick={() => void onCommand({ action: 'stop-effect' })}>Stop effect</button>}
+        <button className="button show-reconnect" disabled={!ready || busy || !hardware || runtime?.output.cleanupPending} onClick={() => void onReconnect()}>Reconnect USB</button>
       </div>
       <div className="show-tools">
         <button className="button" onClick={() => void fullscreen()}>Fullscreen</button>
@@ -126,12 +132,6 @@ export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onReco
           onExit()
         }}>Exit show</button>
       </div>
-      <div className="show-levels">
-        <button className="button show-no-base" data-command-pending={busy && playable && !!base} disabled={!canPlay || !base} onClick={() => void onCommand({ action: 'clear-base' })}>No base</button>
-        {effect && <button className="button show-no-base" disabled={!playable} onClick={() => void onCommand({ action: 'stop-effect' })}>Stop effect</button>}
-        <button className="button show-reconnect" disabled={!ready || busy || !hardware || runtime?.output.cleanupPending} onClick={() => void onReconnect()}>Reconnect USB</button>
-      </div>
-      <MicrophoneTempo bpm={config.bpm} available={ready && !!runtime && !fault} manualVersion={manualVersion} onTempo={(bpm) => onUpdate({ ...config, bpm })} />
     </header>
     {(message || fullscreenError) && <div className="show-message" role="alert"><span>{message || fullscreenError}</span><button aria-label="Dismiss show message" onClick={() => { onDismiss(); setFullscreenError('') }}>x</button></div>}
     <div className="show-performance">

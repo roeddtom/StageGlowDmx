@@ -1,10 +1,58 @@
 package config
 
 import (
+	"bytes"
+	"encoding/json"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 )
+
+func TestPilot150ShutterValidationAndRoundTrip(t *testing.T) {
+	c := rig()
+	zero := 0
+	kinds := []string{"fixed", "fixed", "fixed", "pilot150-shutter", "pan", "tilt", "fixed", "fixed"}
+	p := &c.Profiles[0]
+	p.Footprint, p.Channels = len(kinds), nil
+	for offset, kind := range kinds {
+		ch := Channel{Offset: offset, Kind: kind}
+		if kind == "fixed" {
+			ch.Value, ch.BlackoutValue = &zero, &zero
+		}
+		p.Channels = append(p.Channels, ch)
+	}
+	c.Loadouts[0].Fixtures[0].StartAddress = 1
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := Decode(bytes.NewReader(data))
+	if err != nil || !reflect.DeepEqual(decoded.Profiles, c.Profiles) {
+		t.Fatalf("round trip: %v", err)
+	}
+	copy := clone(decoded)
+	*copy.Profiles[0].Channels[0].Value = 7
+	if *decoded.Profiles[0].Channels[0].Value != 0 {
+		t.Fatal("clone shares channel values")
+	}
+	for _, edit := range []func(*Config){
+		func(c *Config) { c.Profiles[0].Channels[0] = Channel{Offset: 0, Kind: "pilot150-shutter"} },
+		func(c *Config) { c.Profiles[0].Channels[0] = Channel{Offset: 0, Kind: "white"} },
+		func(c *Config) { c.Profiles[0].Channels[0] = Channel{Offset: 0, Kind: "dimmer"} },
+		func(c *Config) { c.Profiles[0].Channels[3].Value = &zero },
+		func(c *Config) { c.Profiles[0].Channels[3].BlackoutValue = &zero },
+	} {
+		next := clone(c)
+		edit(&next)
+		if err := next.Validate(); err == nil {
+			t.Fatal("unsafe shutter profile accepted", next.Profiles[0].Channels)
+		}
+	}
+}
 
 func rig() Config {
 	c := Defaults()

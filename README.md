@@ -221,6 +221,53 @@ the Eurolite maps follow the supplied channel order.
 
 ## Moving-head movement
 
+### PR Lighting Pilot 150 PR-2150
+
+The **PR Lighting Pilot 150 PR-2150 (8ch, 8-bit)** template is for the
+[manufacturer manual](https://ia801809.us.archive.org/3/items/manualzilla-id-5946171/5946171.pdf),
+not other Pilot models or variants without verification. Set setup option 6
+**OFF** (8-bit) and disable all standalone options. Reserve all eight DMX
+addresses even though CH7/8 are unused in this mode:
+
+| CH | Function | StageGlow output |
+|---|---|---|
+| 1 | Gobo wheel | Open 0, or named pattern; never reset 5–7 |
+| 2 | Gobo rotation | Stop 0, or directional rotation 164–205 / 214–255 |
+| 3 | Colour wheel | Open white or named colour, or approximate palette match |
+| 4 | Shutter | Off/blackout 0; positive intensity 22–110, increasing monotonically |
+| 5 | Pan | 8-bit 0–255 (370°) |
+| 6 | Tilt | 8-bit 0–255 (265°) |
+| 7–8 | Fine pan/tilt | Reserved, fixed 0; no 16-bit control |
+
+CH4's manual ranges are 0–21 blackout, 22–110 gradual opening, 111–135
+open, 136–247 strobe, and 248–255 open. Never use a normal 0–255 white or
+dimmer channel for CH4: it would enter strobe. The dedicated
+`pilot150-shutter` channel follows intensity and master. It cannot be combined
+with other lighting channels in a profile.
+Zero intensity or blackout closes the shutter; a small positive intensity jumps
+to the start of the opening range. Simulation shows neutral white, not a
+calibrated brightness or colour.
+
+The exact eight-channel template, including older saved copies, enables the
+per-group Wheels editor. It is recognized by its complete channel map and safe
+fixed values, not its name; edited maps remain unchanged. Other fixtures ignore
+wheel settings. Old moods default to white, open and stopped. Palette matching
+uses the current unscaled colour, approximates the physical filters, maps black
+to white, and never selects UV automatically. Wheel values switch discretely,
+not through crossfades; direction 1 and 2 correspond to the manual's rotation
+bands, not guaranteed physical clockwise directions. Blackout stops rotation.
+An Atmosphere overrides Base wheels for its included groups, even when dark.
+Colour-override Effects temporarily replace wheels for included groups; their
+settings default to white/open/stopped. Intensity-only Effects preserve wheels.
+Wheels return to the underlying layer when the Effect ends.
+
+Disable physical output while editing the shared profile. Verify the exact
+fixture, settings, address, fixed values and DMX ranges in simulation first;
+then set conservative pan/tilt limits and check mounting and clearances with the
+area clear before commissioning physical output. Standalone modes or a
+different model/revision can change behavior; the template is not proof of
+compatibility.
+
 The **Equinox Fusion 50 MKIII (9ch)** template maps CH1 Pan, CH2 Tilt, CH3
 Master Dimmer, CH4-7 RGBW, CH8 Pan/Tilt Speed, and CH9 Reset. It is intended for
 the fixture's 9-channel mode. CH8 is set to 255 as a slow-speed starting

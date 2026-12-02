@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyConfig, makeTemplate, makeMovement, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
+import { defaultPilotWheels, emptyConfig, hasPilotWheels, makeTemplate, makeMovement, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
 
 function patchedRig() {
   const config = emptyConfig()
@@ -12,6 +12,60 @@ function patchedRig() {
 }
 
 describe('configuration validation', () => {
+  it('recognizes only exact safe Pilot maps and validates wheel settings', () => {
+    const config = patchedRig()
+    const template = templates.find(item => item.name.startsWith('PR Lighting Pilot 150'))
+    const profile = makeTemplate('renamed', template.kinds)
+    assert.ok(hasPilotWheels(profile))
+    const edited = structuredClone(profile)
+    edited.channels[0].value = 7
+    assert.equal(hasPilotWheels(edited), false)
+    config.profiles.push(profile)
+    const mood = makeMood(config.groups)
+    mood.groups[0].wheels = { ...defaultPilotWheels(), color: 'palette', gobo: 'stars', rotation: 'direction2', speed: 1 }
+    config.moods = [mood]
+    assert.deepEqual(validateConfig(JSON.parse(JSON.stringify(config))), [])
+    for (const edit of [
+      w => { w.color = 'invalid' }, w => { w.gobo = 'reset' },
+      w => { w.rotation = 'orientation' }, w => { w.speed = -1 },
+      w => { delete w.speed }, w => { w.speed = null },
+      w => { w.extra = true },
+    ]) {
+      const next = structuredClone(config)
+      edit(next.moods[0].groups[0].wheels)
+      assert.ok(validateConfig(next).length > 0)
+    }
+    const effect = makeEffect(config.groups)
+    effect.groups[0].wheels = defaultPilotWheels()
+    config.moods = [effect]
+    assert.ok(validateConfig(config).length > 0)
+    effect.effect.overrideColour = true
+    assert.deepEqual(validateConfig(config), [])
+  })
+  it('creates and round-trips the 8-bit Pilot 150 without allowing incompatible shutter mappings', () => {
+    const config = patchedRig()
+    const template = templates.find(item => item.name === 'PR Lighting Pilot 150 PR-2150 (8ch, 8-bit)')
+    assert.ok(template)
+    const profile = makeTemplate(`${template.name} fixture`, template.kinds)
+    assert.equal(profile.footprint, 8)
+    assert.deepEqual(profile.channels.map(c => c.kind), ['fixed', 'fixed', 'fixed', 'pilot150-shutter', 'pan', 'tilt', 'fixed', 'fixed'])
+    assert.ok(profile.channels.filter(c => c.kind === 'fixed').every(c => c.value === 0 && c.blackoutValue === 0))
+    config.profiles = [profile]
+    config.loadouts[0].fixtures[0].profileId = profile.id
+    const roundTrip = JSON.parse(JSON.stringify(config))
+    assert.deepEqual(validateConfig(roundTrip), [])
+    for (const edit of [
+      c => { c.profiles[0].channels[0] = { offset: 0, kind: 'pilot150-shutter' } },
+      c => { c.profiles[0].channels[0] = { offset: 0, kind: 'white' } },
+      c => { c.profiles[0].channels[0] = { offset: 0, kind: 'dimmer' } },
+      c => { c.profiles[0].channels[3].value = 0 },
+      c => { c.profiles[0].channels[3].blackoutValue = 0 },
+    ]) {
+      const next = structuredClone(roundTrip)
+      edit(next)
+      assert.ok(validateConfig(next).length > 0)
+    }
+  })
   it('validates temporary effects, their targets and Show assignments', () => {
     const config = patchedRig()
     const effect = makeEffect(config.groups)

@@ -85,6 +85,36 @@ type MoodGroup struct {
 	IntensityMax float64   `json:"intensityMax"`
 	UV           float64   `json:"uv"`
 	Movement     *Movement `json:"movement,omitempty"`
+	Wheels       *Wheels   `json:"wheels,omitempty"`
+}
+
+type Wheels struct {
+	Color    string  `json:"color"`
+	Gobo     string  `json:"gobo"`
+	Rotation string  `json:"rotation"`
+	Speed    float64 `json:"speed"`
+}
+
+// Pilot150Wheels recognizes only the exact, safe 8-bit template, not a profile name.
+func Pilot150Wheels(p Profile) bool {
+	if p.Footprint != 8 || len(p.Channels) != 8 {
+		return false
+	}
+	expected := []string{"fixed", "fixed", "fixed", "pilot150-shutter", "pan", "tilt", "fixed", "fixed"}
+	seen := [8]bool{}
+	for _, ch := range p.Channels {
+		if ch.Offset < 0 || ch.Offset >= 8 || seen[ch.Offset] || ch.Kind != expected[ch.Offset] {
+			return false
+		}
+		seen[ch.Offset] = true
+		if ch.Kind == "fixed" && (ch.Value == nil || *ch.Value != 0 || (ch.BlackoutValue != nil && *ch.BlackoutValue != 0)) {
+			return false
+		}
+		if ch.Kind != "fixed" && (ch.Value != nil || ch.BlackoutValue != nil) {
+			return false
+		}
+	}
+	return true
 }
 
 // MaxHueVariance is the largest random hue shift, as a fraction of the colour wheel in each direction.
@@ -259,6 +289,15 @@ func Decode(r io.Reader) (Config, error) {
 				if err := required(setting, "groupId", "colorMode", "palette", "intensityMin", "intensityMax", "uv"); err != nil {
 					return c, err
 				}
+				if data, exists := setting["wheels"]; exists {
+					var wheels map[string]json.RawMessage
+					if err := json.Unmarshal(data, &wheels); err != nil {
+						return c, err
+					}
+					if err := required(wheels, "color", "gobo", "rotation", "speed"); err != nil {
+						return c, err
+					}
+				}
 			}
 		}
 	}
@@ -326,9 +365,12 @@ func (c Config) Validate() error {
 			}
 			offsets[ch.Offset] = true
 			switch ch.Kind {
-			case "red", "green", "blue", "white", "amber", "uv", "dimmer", "pan", "tilt":
-				if (ch.Kind == "dimmer" || ch.Kind == "pan" || ch.Kind == "tilt") && kinds[ch.Kind] {
+			case "red", "green", "blue", "white", "amber", "uv", "dimmer", "pan", "tilt", "pilot150-shutter":
+				if (ch.Kind == "dimmer" || ch.Kind == "pan" || ch.Kind == "tilt" || ch.Kind == "pilot150-shutter") && kinds[ch.Kind] {
 					return invalid("profile %q has duplicate %s channels", p.ID, ch.Kind)
+				}
+				if ch.Kind == "pilot150-shutter" && (ch.Value != nil || ch.BlackoutValue != nil) {
+					return invalid("profile %q Pilot 150 shutter cannot have fixed or blackout values", p.ID)
 				}
 				kinds[ch.Kind] = true
 			case "fixed":
@@ -345,10 +387,13 @@ func (c Config) Validate() error {
 			}
 		}
 		hasRGB := kinds["red"] || kinds["green"] || kinds["blue"]
+		if kinds["pilot150-shutter"] && (hasRGB || kinds["white"] || kinds["amber"] || kinds["uv"] || kinds["dimmer"]) {
+			return invalid("profile %q Pilot 150 shutter cannot be combined with other lighting channels", p.ID)
+		}
 		if kinds["pan"] != kinds["tilt"] {
 			return invalid("profile %q must define both pan and tilt channels", p.ID)
 		}
-		if (hasRGB || !kinds["white"]) && (!kinds["red"] || !kinds["green"] || !kinds["blue"]) {
+		if (hasRGB || (!kinds["white"] && !kinds["pilot150-shutter"])) && (!kinds["red"] || !kinds["green"] || !kinds["blue"]) {
 			return invalid("profile %q requires complete RGB channels or white-only lighting", p.ID)
 		}
 		profiles[p.ID] = p
@@ -508,6 +553,25 @@ func validateMoods(moods []Mood, groups map[string]bool) error {
 			if !unit(g.IntensityMin) || !unit(g.IntensityMax) || g.IntensityMin > g.IntensityMax || !unit(g.UV) {
 				return invalid("mood %q intensity must be an ordered range from 0 to 1, and UV from 0 to 1", m.ID)
 			}
+			if g.Wheels != nil {
+				w := g.Wheels
+				switch w.Color {
+				case "white", "red", "yellow", "light-green", "pink", "uv", "cyan", "green", "blue", "orange", "palette":
+				default:
+					return invalid("unsupported Pilot 150 wheel colour %q", w.Color)
+				}
+				switch w.Gobo {
+				case "open", "swirl", "tri-ring", "windmill", "multi-circle", "stars", "ring", "three-prong":
+				default:
+					return invalid("unsupported Pilot 150 gobo %q", w.Gobo)
+				}
+				if (w.Rotation != "stopped" && w.Rotation != "direction1" && w.Rotation != "direction2") || !unit(w.Speed) {
+					return invalid("Pilot 150 rotation must be stopped, direction1 or direction2 with speed 0-1")
+				}
+				if m.IsEffect() && !m.Effect.OverrideColour {
+					return invalid("intensity-only effects cannot override wheels")
+				}
+			}
 			if g.Movement != nil {
 				if m.IsBase() || m.IsEffect() {
 					return invalid("only atmosphere moods may define movement")
@@ -581,6 +645,10 @@ func clone(c Config) Config {
 			if c.Moods[i].Groups[j].Movement != nil {
 				movement := *c.Moods[i].Groups[j].Movement
 				c.Moods[i].Groups[j].Movement = &movement
+			}
+			if c.Moods[i].Groups[j].Wheels != nil {
+				wheels := *c.Moods[i].Groups[j].Wheels
+				c.Moods[i].Groups[j].Wheels = &wheels
 			}
 		}
 	}

@@ -506,7 +506,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
       <div className="profile-grid">
         {config.profiles.length === 0 && <div className="empty-state">No profiles saved. Create a custom profile or choose a template to begin.</div>}
         {config.profiles.map((profile) => <article className="profile-card" key={profile.id}>
-          <div className="card-title-row"><div><h3>{profile.name}</h3><span className="subtle">{profile.footprint} channels</span></div><span className="profile-tag">{hasMovement(profile) ? 'MOVING RGB' : profile.channels.some((channel) => channel.kind === 'red') ? 'RGB PROFILE' : 'WHITE PROFILE'}</span></div>
+          <div className="card-title-row"><div><h3>{profile.name}</h3><span className="subtle">{profile.footprint} channels</span></div><span className="profile-tag">{hasMovement(profile) ? (profile.channels.some((channel) => channel.kind === 'red') ? 'MOVING RGB' : 'MOVING WHITE') : profile.channels.some((channel) => channel.kind === 'red') ? 'RGB PROFILE' : 'WHITE PROFILE'}</span></div>
           <div className="channel-chips">{profile.channels.slice().sort((a, b) => a.offset - b.offset).map((channel) => <span className={`channel-chip ${channel.kind}`} key={channel.offset}><b>{channel.offset}</b> {channel.kind === 'fixed' ? `fixed ${channel.value}` : channel.kind}</span>)}</div>
           <div className="card-actions"><button className="text-button" onClick={() => { setProfileDraft(structuredClone(profile)); setProfileMessage('') }}>Edit map</button><button className="text-button danger-text" onClick={() => deleteProfile(profile)}>Delete</button></div>
         </article>)}
@@ -515,6 +515,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
       {profileDraft && <div className="panel editor-box">
         <div className="editor-title"><div><div className="section-kicker">PROFILE EDITOR</div><h3>{config.profiles.some((item) => item.id === profileDraft.id) ? 'Edit profile' : 'New fixture profile'}</h3></div><button className="text-button" onClick={() => setProfileDraft(null)}>Cancel</button></div>
         {!config.profiles.some((item) => item.id === profileDraft.id) && <div className="template-warning">Confirm channel order, shutter behavior, and safe values against the fixture manual before use. For a one-channel spot, map its intensity channel as <strong>white</strong>. The Fusion 50 MKIII 9ch template maps CH1 Pan, CH2 Tilt, CH3 Dimmer, CH4-7 RGBW, CH8 speed (preset to 255), and CH9 reset (held at 0, outside the reset range). Confirm the speed setting and reset range in the manual before enabling output.</div>}
+        {profileDraft.channels.some((channel) => channel.kind === 'pilot150-shutter') && <div className="template-warning"><strong>PR Lighting Pilot 150 PR-2150 only:</strong> set setup option 6 OFF (8-bit) and disable standalone options. Reserve all 8 addresses: CH1–3 fixed 0 in the exact template are controlled by mood wheels, CH4 Pilot 150 shutter, CH5 pan, CH6 tilt, CH7/8 fixed 0. Edited profiles that no longer match the exact template do not gain wheel controls. No 16-bit pan/tilt. Shutter intensity is 0 for off and 22–110 for positive levels. Never map CH4 as ordinary white or dimmer: 136–247 strobes. Confirm the exact model and <a href="https://ia801809.us.archive.org/3/items/manualzilla-id-5946171/5946171.pdf" target="_blank" rel="noreferrer">manufacturer manual</a>; variants may differ. Disable output while editing, check movement limits and clearances, and commission in simulation before physical output.</div>}
         <div className="form-grid two">
           {input('Profile name', profileDraft.name, (name) => setProfileDraft({ ...profileDraft, name }))}
           {input('Footprint (channels)', profileDraft.footprint, (raw) => {
@@ -532,13 +533,13 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
             <label className="sr-only" htmlFor={`offset-${index}`}>Channel offset {index}</label>
             <input id={`offset-${index}`} aria-label={`Offset for channel row ${index + 1}`} type="number" min="0" max={profileDraft.footprint - 1} value={channel.offset} onChange={(event) => updateChannel(index, { offset: Number(event.target.value) })} />
             <label className="sr-only" htmlFor={`kind-${index}`}>Channel function {index}</label>
-            <select id={`kind-${index}`} value={channel.kind} onChange={(event) => updateChannel(index, { kind: event.target.value as ChannelKind, value: event.target.value === 'fixed' ? channel.value ?? 0 : undefined })}>
+            <select id={`kind-${index}`} value={channel.kind} onChange={(event) => updateChannel(index, { kind: event.target.value as ChannelKind, value: event.target.value === 'fixed' ? channel.value ?? 0 : undefined, blackoutValue: event.target.value === 'pilot150-shutter' ? undefined : channel.blackoutValue })}>
               {channelKinds.map((kind) => <option value={kind} key={kind}>{kind}</option>)}
             </select>
             {channel.kind === 'fixed'
               ? <input aria-label={`Safe value at offset ${channel.offset}`} type="number" min="0" max="255" value={channel.value ?? 0} onChange={(event) => updateChannel(index, { value: Number(event.target.value) })} />
               : <span className="muted-cell">Mapped</span>}
-            <input aria-label={`Blackout value at offset ${channel.offset} (optional)`} type="number" min="0" max="255" placeholder="None" value={channel.blackoutValue ?? ''} onChange={(event) => updateChannel(index, { blackoutValue: event.target.value === '' ? undefined : Number(event.target.value) })} />
+            <input aria-label={`Blackout value at offset ${channel.offset} (optional)`} type="number" min="0" max="255" placeholder="None" disabled={channel.kind === 'pilot150-shutter'} value={channel.blackoutValue ?? ''} onChange={(event) => updateChannel(index, { blackoutValue: event.target.value === '' ? undefined : Number(event.target.value) })} />
           </div>)}
         </div>
         <button className="button small" onClick={addChannel} disabled={profileDraft.footprint >= 512}>Add fixed channel</button>
