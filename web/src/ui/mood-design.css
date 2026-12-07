@@ -1,0 +1,41 @@
+.mood-output-notice {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  line-height: 1.5;
+}
+
+.mood-organization summary, .mood-advanced summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.mood-organization[open] > summary, .mood-advanced[open] > summary {
+  margin-bottom: 12px;
+}
+
+.mood-advanced {
+  margin: 14px 0;
+}
+
+.mood-editor, .mood-library {
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .moods-page-editing {
+    display: grid;
+    grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.2fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .moods-page-editing > .section-heading,
+  .moods-page-editing > .simulation-panel {
+    grid-column: 1 / -1;
+  }
+
+  .moods-page-editing .mood-library .profile-grid {
+    grid-template-columns: 1fr;
+  }
+}

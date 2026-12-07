@@ -150,6 +150,7 @@ type Show struct {
 	Name        string   `json:"name,omitempty"`
 	LoadoutID   string   `json:"loadoutId,omitempty"`
 	Slots       []string `json:"slots"`
+	SlotIcons   []string `json:"slotIcons,omitempty"`
 	PauseMoodID string   `json:"pauseMoodId"`
 }
 
@@ -263,6 +264,9 @@ func Decode(r io.Reader) (Config, error) {
 		if err := required(show, "slots", "pauseMoodId"); err != nil {
 			return c, err
 		}
+		if err := validateShowIconsJSON(show); err != nil {
+			return c, err
+		}
 		var slots []json.RawMessage
 		_ = json.Unmarshal(show["slots"], &slots)
 		for _, slot := range slots {
@@ -283,10 +287,14 @@ func Decode(r io.Reader) (Config, error) {
 			if err := required(show, "id", "name", "slots", "pauseMoodId"); err != nil {
 				return c, err
 			}
+			if err := validateShowIconsJSON(show); err != nil {
+				return c, err
+			}
 			var slots []json.RawMessage
 			if err := json.Unmarshal(show["slots"], &slots); err != nil {
 				return c, err
 			}
+
 			for _, slot := range slots {
 				if bytes.Equal(bytes.TrimSpace(slot), []byte("null")) {
 					return c, invalid("show slots must be mood IDs or empty strings, not null")
@@ -331,6 +339,26 @@ func Decode(r io.Reader) (Config, error) {
 		}
 	}
 	return c, c.Validate()
+}
+
+func validateShowIconsJSON(show map[string]json.RawMessage) error {
+	data, exists := show["slotIcons"]
+	if !exists {
+		return nil
+	}
+	var icons []json.RawMessage
+	if err := json.Unmarshal(data, &icons); err != nil {
+		return err
+	}
+	if icons == nil {
+		return invalid("show.slotIcons must be an array")
+	}
+	for _, icon := range icons {
+		if bytes.Equal(bytes.TrimSpace(icon), []byte("null")) {
+			return invalid("show.slotIcons must contain icon IDs or empty strings")
+		}
+	}
+	return nil
 }
 
 func required(object map[string]json.RawMessage, fields ...string) error {
@@ -528,6 +556,14 @@ func (c Config) Validate() error {
 		if len(show.Slots) < 8 || len(show.Slots) > MaxShowSlots {
 			return invalid("show.slots must contain 8-24 mood IDs or empty strings")
 		}
+		if len(show.SlotIcons) != 0 && len(show.SlotIcons) != len(show.Slots) {
+			return invalid("show.slotIcons must match the number of show slots")
+		}
+		for _, icon := range show.SlotIcons {
+			if icon != "" && !showIconID.MatchString(icon) {
+				return invalid("show.slotIcons must contain valid icon IDs or empty strings")
+			}
+		}
 		for _, id := range append(append([]string{}, show.Slots...), show.PauseMoodID) {
 			if id != "" && !moodIDs[id] {
 				return invalid("show must reference existing moods or empty strings")
@@ -542,6 +578,7 @@ func (c Config) Validate() error {
 	return nil
 }
 
+var showIconID = regexp.MustCompile(`^[a-z0-9-]{1,48}$`)
 var serialPath = regexp.MustCompile(`^(COM[1-9][0-9]*|/dev/tty(USB|ACM)[0-9]+|/dev/serial/by-id/[A-Za-z0-9_:.+-]+)$`)
 
 func validateMoods(moods []Mood, groups map[string]bool) error {
@@ -662,9 +699,11 @@ func finiteRange(v, min, max float64) bool {
 
 func clone(c Config) Config {
 	c.Show.Slots = append([]string{}, c.Show.Slots...)
+	c.Show.SlotIcons = append([]string(nil), c.Show.SlotIcons...)
 	c.SavedShows = append([]Show(nil), c.SavedShows...)
 	for i := range c.SavedShows {
 		c.SavedShows[i].Slots = append([]string{}, c.SavedShows[i].Slots...)
+		c.SavedShows[i].SlotIcons = append([]string(nil), c.SavedShows[i].SlotIcons...)
 	}
 	c.Profiles = append([]Profile{}, c.Profiles...)
 	for i := range c.Profiles {

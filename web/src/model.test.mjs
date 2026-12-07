@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import qlcFixtures from './qlc-fixtures.json' with { type: 'json' }
-import { defaultPilotWheels, emptyConfig, filterTemplates, hasPilotWheels, makeTemplate, makeMovement, moodMatchesLoadout, profileFromTemplate, profileFromReviewedTemplate, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
+import { defaultPilotWheels, emptyConfig, filterTemplates, hasPilotWheels, makeTemplate, makeMovement, moodMatchesLoadout, profileFromTemplate, profileFromReviewedTemplate, selectCompatibleShow, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
 
 describe('template picker', () => {
   it('filters by search, category and manufacturer', () => {
@@ -74,7 +74,8 @@ describe('configuration validation', () => {
     mood.loadoutIds = ['gig']
     config.moods = [mood]
     config.show.slots[0] = mood.id
-    config.savedShows = [{ id: 'youth', name: 'Youth', loadoutId: 'gig', slots: [mood.id, '', '', '', '', '', '', ''], pauseMoodId: mood.id }]
+    config.show.slotIcons = ['cross', '', '', '', '', '', '', '']
+    config.savedShows = [{ id: 'youth', name: 'Youth', loadoutId: 'gig', slots: [mood.id, '', '', '', '', '', '', ''], slotIcons: ['guitar', '', '', '', '', '', '', ''], pauseMoodId: mood.id }]
     assert.deepEqual(validateConfig(config), [])
     assert.equal(moodMatchesLoadout(mood, 'gig'), true)
     assert.equal(moodMatchesLoadout(mood, 'other'), false)
@@ -83,6 +84,10 @@ describe('configuration validation', () => {
       c => { c.savedShows[0].id = c.show.id },
       c => { c.savedShows[0].loadoutId = 'missing' },
       c => { c.savedShows[0].slots[0] = 'missing' },
+      c => { c.savedShows[0].slotIcons = ['guitar'] },
+      c => { c.savedShows[0].slotIcons[0] = null },
+      c => { c.show.slotIcons = null },
+      c => { c.show.slotIcons[0] = 'not valid' },
       c => { c.moods[0].tags = ['Sunday', ' sunday '] },
       c => { c.moods[0].loadoutIds = ['missing'] },
       c => { c.moods[0].loadoutIds = ['gig', 'gig'] },
@@ -97,6 +102,22 @@ describe('configuration validation', () => {
     assert.equal(removed.savedShows[0].pauseMoodId, '')
     assert.equal(config.savedShows[0].slots[0], mood.id)
     assert.deepEqual(validateConfig(removed), [])
+  })
+  it('switches compatible shows without changing the patch or mutating assignments', () => {
+    const config = patchedRig()
+    config.savedShows = [
+      { id: 'gig-show', name: 'Gig', loadoutId: 'gig', slots: Array(8).fill(''), slotIcons: ['guitar', '', '', '', '', '', '', ''], pauseMoodId: '' },
+      { id: 'other', name: 'Other', loadoutId: 'other', slots: Array(8).fill(''), pauseMoodId: '' },
+    ]
+    assert.equal(selectCompatibleShow(config, 'other'), null)
+    assert.equal(selectCompatibleShow(config, 'missing'), null)
+    const next = selectCompatibleShow(config, 'gig-show')
+    assert.equal(next.show.id, 'gig-show')
+    assert.equal(next.show.slotIcons[0], 'guitar')
+    assert.equal(next.savedShows.find(s => s.id === config.show.id).slotIcons, config.show.slotIcons)
+    assert.equal(next.activeLoadoutId, config.activeLoadoutId)
+    assert.deepEqual(next.loadouts, config.loadouts)
+    assert.equal(config.show.id, 'default')
   })
   it('recognizes only exact safe Pilot maps and validates wheel settings', () => {
     const config = patchedRig()

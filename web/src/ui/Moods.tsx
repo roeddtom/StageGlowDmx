@@ -4,6 +4,7 @@ import { MoodSlider } from './MoodSlider'
 import { Heading, Help, Panel } from './Panel'
 import { EffectButton } from './EffectButton'
 import { EffectPreview } from './EffectPreview'
+import './mood-design.css'
 
 export type SimulationCommand =
   | { action: 'select'; moodId: string }
@@ -23,9 +24,10 @@ type Props = {
   onUpdate: (config: Config) => void
   onCommand: (command: SimulationCommand) => Promise<void>
   onNotice: (message: string) => void
+  onDirtyChange: (dirty: boolean) => void
 }
 
-export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNotice, visible }: Props) {
+export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNotice, onDirtyChange, visible }: Props) {
   const [draft, setDraft] = useState<Mood | null>(null)
   const [error, setError] = useState('')
   const [tempoInput, setTempoInput] = useState(String(config.bpm))
@@ -35,6 +37,7 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
   const [tagFilter, setTagFilter] = useState('')
   const [loadoutFilter, setLoadoutFilter] = useState('')
   const taps = useRef<number[]>([])
+  const draftBaseline = useRef<{ mood: string; tags: string } | null>(null)
   const moods = config.moods ?? []
   const tags = [...new Set(moods.flatMap((mood) => mood.tags ?? []))].sort((a, b) => a.localeCompare(b))
   const filteredMoods = moods.filter((mood) => {
@@ -53,10 +56,31 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
   const movingGroups = new Set(loadout?.fixtures.filter((fixture) => hasMovement(config.profiles.find((profile) => profile.id === fixture.profileId))).map((fixture) => fixture.groupId) ?? [])
   const wheelGroups = new Set(loadout?.fixtures.filter((fixture) => hasPilotWheels(config.profiles.find((profile) => profile.id === fixture.profileId))).map((fixture) => fixture.groupId) ?? [])
   const unpatchedGroups = active?.groups.filter((group) => !loadout?.fixtures.some((fixture) => fixture.groupId === group.groupId))
+  const dirty = !!draft && (!draftBaseline.current || JSON.stringify(draft) !== draftBaseline.current.mood || tagsInput !== draftBaseline.current.tags)
+  useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
   useEffect(() => {
     if (!tempoDirty) setTempoInput(String(config.bpm))
   }, [config.bpm, tempoDirty])
-  useEffect(() => { setTagsInput((draft?.tags ?? []).join(', ')) }, [draft?.id])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+  const discardDraft = () => !dirty || window.confirm('Discard the unapplied mood draft? Your changes will be lost.')
+  const openDraft = (mood: Mood, existing = false) => {
+    if (!discardDraft()) return
+    const tags = (mood.tags ?? []).join(', ')
+    draftBaseline.current = existing ? { mood: JSON.stringify(mood), tags } : null
+    setTagsInput(tags)
+    setDraft(mood)
+    setError('')
+  }
+  const cancelDraft = () => {
+    if (!discardDraft()) return
+    setDraft(null)
+    setError('')
+  }
   const apply = () => {
     if (!draft) return
     const tags = tagsInput.split(',').map((tag) => tag.trim()).filter(Boolean)
@@ -92,16 +116,17 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
     else onNotice('Tap again to set the global tempo.')
   }
 
-  return <div className="moods-page">
-    <Heading page kicker="GENTLE, EVOLVING LIGHT" title="Moods" help={<p>Keep front lights steady while other groups glide through a palette. {!runtime ? 'Output state is unknown; real fixtures may still be lit.' : hardware ? 'Controls now affect real fixtures through USB.' : 'USB is disabled; mood controls affect software only.'}</p>}
+  return <div className={`moods-page ${draft ? 'moods-page-editing' : ''}`}>
+    <Heading page kicker="DESIGN WORKSPACE" title="Mood library & design" help={<p>Keep front lights steady while other groups glide through a palette. {!runtime ? 'Output state is unknown; real fixtures may still be lit.' : hardware ? 'Controls now affect real fixtures through USB.' : 'USB is disabled; mood controls affect software only.'}</p>}
       action={<div className="button-row">
-        <button className="button" onClick={() => { setDraft(makeMood(config.groups, true)); setError('') }}>Starter mood</button>
-        <button className="button primary" onClick={() => { setDraft(makeMood(config.groups)); setError('') }}>New mood</button>
-        <button className="button" onClick={() => { setDraft(makeEffect(config.groups)); setError('') }}>New effect</button>
+        <button className="button" onClick={() => openDraft(makeMood(config.groups, true))}>Starter mood</button>
+        <button className="button primary" onClick={() => openDraft(makeMood(config.groups))}>New mood</button>
+        <button className="button" onClick={() => openDraft(makeEffect(config.groups))}>New effect</button>
       </div>} />
 
-    <Panel id="moods-list" kicker="SAVED BEHAVIORS" title="Your moods" summary={`${moods.length} mood${moods.length === 1 ? '' : 's'}`}
+    <Panel id="moods-list" className="mood-library" kicker="LIBRARY" title="Your moods" summary={`${moods.length} mood${moods.length === 1 ? '' : 's'}`}
       help="Choose one static Base and one Atmosphere. One temporary Effect can override selected groups, then return to the still-running moods underneath. Effects never release blackout. Held effects stop after 30 seconds if a release is lost.">
+      <p className="mood-output-notice" role="status">{!runtime ? 'Output state unknown. Lights may still be on; library controls are not an isolated preview.' : runtime.output.state === 'fault' ? 'Output fault. Lights may still be on; use the physical backup and contact the technician. Library controls are not an isolated preview.' : hardware ? 'Live USB control: selecting a mood or running an effect can affect real lights. Selecting a mood here does not release blackout.' : 'Simulation control: USB output is disabled. Selecting a mood changes the running simulation, not an isolated draft preview.'}</p>
       <div className="form-grid three mood-filters">
         <label className="field">Search moods<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or tag" /></label>
         <label className="field">Tag<select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}><option value="">All tags</option>{tags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}</select></label>
@@ -119,11 +144,12 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
             {mood.type === 'effect'
               ? <EffectButton mood={mood} active={activeEffect?.id === mood.id} available={ready && !!runtime && !runtime.blackout && runtime.output.state !== 'fault'} busy={busy} onCommand={onCommand} className="button small secondary" />
               : <button className="button small secondary" disabled={!ready || busy} onClick={() => void onCommand({ action: 'select', moodId: mood.id })}>Select {mood.name}</button>}
-            <button className="text-button" onClick={() => { setDraft(structuredClone(mood)); setError('') }} aria-label={`Edit ${mood.name}`}>Edit</button>
-            {mood.type === 'effect' && <button className="text-button" onClick={() => { setDraft(structuredClone(mood)); setError('') }} aria-label={`Preview ${mood.name}`}>Preview</button>}
-            <button className="text-button" onClick={() => { setDraft({ ...structuredClone(mood), id: makeId(), name: `${mood.name} copy` }); setError('') }} aria-label={`Duplicate ${mood.name}`}>Duplicate</button>
+            <button className="text-button" onClick={() => openDraft(structuredClone(mood), true)} aria-label={`Edit ${mood.name}`}>Edit</button>
+            {mood.type === 'effect' && <button className="text-button" onClick={() => openDraft(structuredClone(mood), true)} aria-label={`Preview ${mood.name}`}>Isolated preview</button>}
+            <button className="text-button" onClick={() => openDraft({ ...structuredClone(mood), id: makeId(), name: `${mood.name} copy` })} aria-label={`Duplicate ${mood.name}`}>Duplicate</button>
             <button className="text-button danger-text" onClick={() => {
               if (!window.confirm(`Delete mood "${mood.name}"? This clears its assignments in all shows. Deleting a selected Base or Atmosphere blacks out the generated output.`)) return
+              if (draft?.id === mood.id && !discardDraft()) return
               onUpdate(removeMood(config, mood.id))
               if (draft?.id === mood.id) setDraft(null)
             }} aria-label={`Delete mood ${mood.name}`}>Delete</button>
@@ -133,16 +159,18 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
     </Panel>
 
     {draft && <section className="panel mood-editor">
-      <div className="editor-title"><div><div className="section-kicker">MOOD EDITOR</div><h2>{draft.name || 'Untitled mood'}</h2></div><button className="text-button" onClick={() => setDraft(null)}>Cancel mood edits</button></div>
-      <div className="mood-organization">
+      <div className="editor-title"><div><div className="section-kicker">UNAPPLIED DRAFT</div><h2>{draft.name || 'Untitled mood'}</h2></div><button className="text-button" onClick={cancelDraft}>Cancel mood edits</button></div>
+      <p className="subtle" role="status">{dirty ? 'Unapplied changes' : 'No unapplied changes'} · Editing does not change the running output.</p>
+      <details className="mood-organization">
+        <summary>Tags &amp; loadout associations</summary>
         <label className="field">Tags (comma separated)<input value={tagsInput} onChange={(event) => setTagsInput(event.target.value)} placeholder="e.g. Sunday, youth, concert" /></label>
         <fieldset><legend>Relevant loadouts</legend><p className="subtle">Select any number. None means this mood is available for all loadouts; associations are organizational, not playback restrictions.</p>
           {config.loadouts.map((item) => <label className="check-label" key={item.id}><input type="checkbox" checked={(draft.loadoutIds ?? []).includes(item.id)} onChange={(event) => setDraft({
             ...draft, loadoutIds: event.target.checked ? [...(draft.loadoutIds ?? []), item.id] : (draft.loadoutIds ?? []).filter((id) => id !== item.id),
           })} /> {item.name}</label>)}
-          {config.loadouts.length === 0 && <p className="subtle">Create loadouts on Fixtures to associate them here.</p>}
+          {config.loadouts.length === 0 && <p className="subtle">Create loadouts in Inventory to associate them here.</p>}
         </fieldset>
-      </div>
+      </details>
       <div className="form-grid two">
         <label className="field">Mood name<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
         <label className="field">Mood type<select value={draft.type ?? 'atmosphere'} onChange={(event) => {
@@ -177,8 +205,10 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
         <MoodSlider label={effectDraft ? 'Stop release' : 'Crossfade'} value={draft.crossfadeSeconds} min={0} max={30} step={0.5} unit="s" help={effectDraft ? 'Fade back to the running Base and Atmosphere when stopped manually. Timed effects have their own shaped ending; blackout cancels immediately.' : 'How many seconds it takes to transition into this mood, including when restoring it from blackout. Zero switches immediately. Blackout itself is always immediate.'} onChange={(crossfadeSeconds) => setDraft({ ...draft, crossfadeSeconds })} />
       </div>
       <Help topic={effectDraft ? 'About Effects' : baseDraft ? 'About Base lighting' : 'About this mood'}>{effectDraft ? 'Effects blend toward each included group target, then reveal the still-running Base and Atmosphere. Intensity-only preserves current colour and UV proportions; it cannot add colour to a dark RGB light. Enable colour override to light an otherwise dark group. Swell rises and falls; Accent attacks quickly and fades; Solo sustains a highlight; Pulse smoothly repeats. Held Swell rises and sustains until release. Only one effect runs at once; a new one replaces it. Timed durations follow BPM. Holds stop after 30 seconds even if the browser disconnects.' : baseDraft ? 'Base lighting is static. Include only the groups you want as fallback; an Atmosphere explicitly including a group overrides it, even at 0% intensity.' : 'Smoothness 1 glides for the whole interval. Equal intensity bounds keep brightness fixed. Exclude groups such as Front to preserve their Base lighting.'} UV defaults to off.</Help>
-      {movingGroups.size > 0 && !fixedDraft && <Help topic="About pan/tilt movement">Movement is an Atmosphere property, separate from colour and intensity. The fixture's safe window is configured on the Fixtures page; center and width/height stay inside that window. Random waypoints ease between targets over the selected beat interval. Switching to a group/mood without movement holds its last position, and blackout freezes the head.</Help>}
-      {config.groups.length === 0 && <p className="empty-state">Define groups on the Fixtures page first.</p>}
+      {movingGroups.size > 0 && !fixedDraft && <Help topic="About pan/tilt movement">Movement is an Atmosphere property, separate from colour and intensity. The fixture's safe window is configured in Inventory; center and width/height stay inside that window. Random waypoints ease between targets over the selected beat interval. Switching to a group/mood without movement holds its last position, and blackout freezes the head.</Help>}
+      <h3>Group settings</h3>
+      <p className="subtle">Include the groups this mood should control, then configure each included group.</p>
+      {config.groups.length === 0 && <p className="empty-state">Define groups in Inventory first.</p>}
       {config.groups.map((group) => {
         const settings = draft.groups.find((item) => item.groupId === group.id)
         return <fieldset className="mood-group" key={group.id}>
@@ -189,8 +219,8 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
           {!settings && <p className="subtle">{effectDraft ? 'This effect leaves the group unchanged.' : baseDraft ? 'No Base lighting for this group.' : 'This group uses the selected Base, or stays dark if the Base does not include it.'}</p>}
           {settings && <>
             {settings.wheels && !wheelGroups.has(group.id) && <p className="subtle">Saved Pilot 150 wheel settings are inactive: no compatible fixture is patched in this group in the active loadout.</p>}
-            {wheelGroups.has(group.id) && (!effectDraft || draft.effect?.overrideColour) && <div className="movement-editor">
-              <h3>Wheels — Pilot 150</h3>
+            {wheelGroups.has(group.id) && (!effectDraft || draft.effect?.overrideColour) && <details className="movement-editor mood-advanced">
+              <summary>Wheels — Pilot 150{settings.wheels ? ' (configured)' : ''}</summary>
               <p className="subtle">Only exact Pilot 150 8-bit template fixtures use these settings. Other fixtures are unchanged. Palette matching is approximate and never selects UV automatically. Changes switch immediately, not by crossfade. Direction 1/2 depends on installation; verify on the fixture. Blackout stops rotation. Effects with colour override replace wheels until the effect ends; intensity-only Effects leave them unchanged.</p>
               <div className="form-grid two">
                 <label className="field">Wheel colour<select value={settings.wheels?.color ?? 'white'} onChange={(event) => editGroup(group.id, { wheels: { ...(settings.wheels ?? defaultPilotWheels()), color: event.target.value as PilotWheels['color'] } })}>
@@ -204,15 +234,17 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
                 </select></label>
                 <MoodSlider label={`Gobo rotation speed - ${group.name}`} value={settings.wheels?.speed ?? 0} min={0} max={100} step={1} scale={100} unit="%" help="Sets slow to fast within the selected direction. Stopped ignores speed." onChange={(speed) => editGroup(group.id, { wheels: { ...(settings.wheels ?? defaultPilotWheels()), speed } })} />
               </div>
-            </div>}
+            </details>}
             <div className="form-grid two">
               {!fixedDraft && <label className="field">Colour mode - {group.name}<select value={settings.colorMode} onChange={(event) => editGroup(group.id, { colorMode: event.target.value as MoodGroup['colorMode'] })}><option value="static">Static (first colour)</option><option value="palette">Independent palette drift</option></select></label>}
               {(!effectDraft || draft.effect?.overrideColour) && <label className="field">UV - {group.name} (0-1)<input type="number" min="0" max="1" step="0.01" value={settings.uv} onChange={(event) => editGroup(group.id, { uv: Number(event.target.value) })} /></label>}
-              {!fixedDraft && movingGroups.has(group.id) && <label className="check-label"><input type="checkbox" checked={Boolean(settings.movement)} onChange={(event) => editGroup(group.id, { movement: event.target.checked ? makeMovement() : undefined })} /> Enable pan/tilt movement for {group.name}</label>}
               <MoodSlider label={`${effectDraft ? 'Target intensity' : baseDraft ? 'Intensity' : 'Minimum intensity'} - ${group.name}`} value={settings.intensityMin} min={0} max={100} step={1} scale={100} unit="%" help={effectDraft ? 'The effect blends toward this brightness. It can brighten or dim the group, before the master fader.' : baseDraft ? 'Fixed brightness for this group before master brightness. It remains steady unless an Atmosphere overrides this group.' : 'The dimmest target for this group, before master brightness. Each fixture gently varies between minimum and maximum. Set both to the same percentage for steady brightness. Minimum must not exceed maximum.'} onChange={(intensityMin) => editGroup(group.id, fixedDraft ? { intensityMin, intensityMax: intensityMin } : { intensityMin })} />
               {!fixedDraft && <MoodSlider label={`Maximum intensity - ${group.name}`} value={settings.intensityMax} min={0} max={100} step={1} scale={100} unit="%" help="The brightest target for this group, before master brightness. Keep this at or above minimum. Equal minimum and maximum values hold brightness steady; 0% is dark and 100% is full intensity." onChange={(intensityMax) => editGroup(group.id, { intensityMax })} />}
             </div>
-            {!fixedDraft && movingGroups.has(group.id) && settings.movement && <div className="form-grid two movement-editor">
+            {!fixedDraft && movingGroups.has(group.id) && <details className="movement-editor mood-advanced">
+              <summary>Pan/tilt movement{settings.movement ? ' (enabled)' : ' (disabled)'}</summary>
+              <label className="check-label"><input type="checkbox" checked={Boolean(settings.movement)} onChange={(event) => editGroup(group.id, { movement: event.target.checked ? makeMovement() : undefined })} /> Enable pan/tilt movement for {group.name}</label>
+              {settings.movement && <div className="form-grid two">
               <label className="field">Movement pattern<select value={settings.movement.pattern} onChange={(event) => editGroup(group.id, { movement: { ...settings.movement!, pattern: event.target.value as NonNullable<MoodGroup['movement']>['pattern'] } })}>
                 <option value="circle">Circle</option>
                 <option value="sweep">Smooth pan sweep</option>
@@ -229,7 +261,8 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
               <MoodSlider label={`Tilt center - ${group.name}`} value={settings.movement.tiltCenter} min={0} max={100} step={1} scale={100} unit="%" help="Position within this fixture's configured safe tilt window. The movement pattern and amplitude stay inside that window." onChange={(tiltCenter) => editGroup(group.id, { movement: { ...settings.movement!, tiltCenter } })} />
               <MoodSlider label={`Pan width - ${group.name}`} value={settings.movement.panRange} min={0} max={100} step={5} scale={100} unit="%" help="How much of the fixture's allowed pan window the pattern uses. 0% holds the center; 100% reaches the configured limits." onChange={(panRange) => editGroup(group.id, { movement: { ...settings.movement!, panRange } })} />
               <MoodSlider label={`Tilt height - ${group.name}`} value={settings.movement.tiltRange} min={0} max={100} step={5} scale={100} unit="%" help="How much of the fixture's allowed tilt window the pattern uses. 0% holds the center; 100% reaches the configured limits." onChange={(tiltRange) => editGroup(group.id, { movement: { ...settings.movement!, tiltRange } })} />
-            </div>}
+              </div>}
+            </details>}
             {(!effectDraft || draft.effect?.overrideColour) && <div className="palette-editor">
               {settings.palette.map((color, index) => <div className="palette-stop" key={index}>
                 <label className="field">Colour {index + 1} - {group.name}<input type="color" value={color} onChange={(event) => editGroup(group.id, { palette: settings.palette.map((item, i) => i === index ? event.target.value : item) })} /></label>
@@ -241,23 +274,24 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
         </fieldset>
       })}
       {error && <p className="inline-error" role="alert">{error}</p>}
-      {effectDraft && visible && <EffectPreview key={draft.id} config={config} mood={draft} runtime={runtime} />}
-      <div className="editor-footer"><button className="button primary" onClick={apply}>Apply mood</button><span>Changes are staged until applied and then autosaved.</span></div>
+      {effectDraft && visible && <><h3>Isolated effect preview</h3><p className="subtle">This preview does not change live lighting. Other mood controls operate the running output.</p><EffectPreview key={draft.id} config={config} mood={draft} runtime={runtime} /></>}
+      <div className="editor-footer"><button className="button primary" onClick={apply}>Apply mood</button><span>Applying stages changes for autosave. Check the global save indicator for saving, saved or failed status.</span></div>
     </section>}
 
-    <Panel id="moods-simulation" className="simulation-panel" kicker={hardware ? 'PHYSICAL USB OUTPUT / NO ART-NET' : 'SOFTWARE PREVIEW / NO ART-NET'} title={hardware ? 'USB mood control' : 'Mood simulation'}
+    <Panel id="moods-simulation" className="simulation-panel" kicker={!runtime ? 'OUTPUT STATE UNKNOWN' : hardware ? 'PHYSICAL USB OUTPUT / NO ART-NET' : 'RUNNING SIMULATION / NO ART-NET'} title={!runtime ? 'Mood output control' : hardware ? 'Live USB mood control' : 'Mood simulation control'}
       help="The server clock keeps advancing between browser visits. Selecting a mood while running crossfades smoothly. Values shown are generated output, not fixture feedback. Movement stays within each fixture's configured pan/tilt limits; blackout holds head position."
       action={<span className="disabled-chip">{!runtime ? 'OUTPUT UNKNOWN' : hardware ? 'USB ENABLED' : 'USB DISABLED'}</span>}
       summary={`${active?.name ?? 'No atmosphere'} / ${activeBase?.name ?? 'No base'}${runtime?.blackout ? ' / blackout' : ''}`}>
+      <p className="mood-output-notice">{!runtime ? 'Connection or output state unknown. Lights may still be on; use the physical backup and contact the technician.' : runtime.output.state === 'fault' ? 'Output fault. Lights may still be on; use the physical backup and contact the technician.' : hardware ? 'These controls affect physical output; this is not an isolated preview.' : 'These controls change the running software simulation; they do not preview an unapplied draft.'}</p>
       <p>Atmosphere: <strong>{active?.name ?? 'None'}</strong> | Base: <strong>{activeBase?.name ?? 'None'}</strong> | {runtime ? (runtime.blackout ? 'Generated blackout latched' : 'Mood running') : 'Output state unknown; lights may still be running'}</p>
       {activeEffect && <p role="status">Effect: <strong>{activeEffect.name}</strong> <button className="button small" onClick={() => void onCommand({ action: 'stop-effect' })}>Stop effect</button></p>}
       <div className="simulation-controls">
-        <button className="button danger-button" disabled={busy} onClick={() => void onCommand({ action: 'blackout', enabled: true })}>{hardware ? 'Blackout USB output' : 'Blackout simulation'}</button>
+        <button className="button danger-button" disabled={busy} onClick={() => void onCommand({ action: 'blackout', enabled: true })}>{!runtime ? 'Blackout (output unknown)' : hardware ? 'Blackout USB output' : 'Blackout simulation'}</button>
         <button className="button" disabled={!ready || busy || !activeBase} onClick={() => void onCommand({ action: 'clear-base' })}>No base</button>
         <button className="button primary" disabled={!ready || busy || (!active && !activeBase) || !runtime?.blackout} onClick={() => {
           if (hardware && !window.confirm('Release physical USB blackout? This can move heads and light real fixtures. Check master brightness, mover limits, and clear the stage first.')) return
           void onCommand({ action: 'blackout', enabled: false })
-        }}>{hardware ? 'Release USB blackout (real lights)' : 'Start / restore simulation'}</button>
+        }}>{!runtime ? 'Release blackout' : hardware ? 'Release USB blackout (real lights)' : 'Start / restore simulation'}</button>
         <label className="field">Master brightness<select value={runtime?.master ?? 1} disabled={busy || !ready} onChange={(event) => void onCommand({ action: 'master', value: Number(event.target.value) })}>{[0, 0.1, 0.25, 0.5, 0.75, 1].map((value) => <option key={value} value={value}>{Math.round(value * 100)}%</option>)}</select></label>
         <form className="tempo-form" onSubmit={(event) => {
           event.preventDefault()
@@ -272,7 +306,7 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
         <button className="button" onClick={tap}>Tap tempo</button>
       </div>
       <p className="subtle">{active ? `${active.beatsPerChange} beats at ${config.bpm} BPM = ${(active.beatsPerChange * 60 / config.bpm).toFixed(2)} seconds per change.` : 'Select a saved mood, then explicitly release blackout.'} {!ready && ' Save pending or backend unavailable; previews are not current.'} {hardware && 'Values below are generated output, not fixture feedback.'}</p>
-      {!config.activeLoadoutId && <p className="empty-state">Choose an active loadout on the Fixtures page to see generated fixture output.</p>}
+      {!config.activeLoadoutId && <p className="empty-state">Choose an active loadout in Inventory to see generated fixture output.</p>}
       {unpatchedGroups && unpatchedGroups.length > 0 && <p className="subtle">No fixtures in the active loadout for: {unpatchedGroups.map((group) => config.groups.find((item) => item.id === group.groupId)?.name).join(', ')}.</p>}
       <div className="profile-grid">
         {runtime?.fixtures.map((fixture) => <article className="profile-card fixture-preview" key={fixture.id}>

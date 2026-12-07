@@ -43,14 +43,14 @@ Frontend tests use Node's built-in test runner.
 
 ## Create and simulate moods
 
-The setup pages are **Output** (USB interface, Art-Net and backups),
-**Fixtures**, **Moods** and **Show**. Sections can be collapsed by tapping their
+The workspaces are **Inventory** (profiles, groups, loadouts, output and backups),
+**Design** (moods and effects), and **Show**. Sections can be collapsed by tapping their
 titles; the browser remembers which are open. Longer explanations sit behind
 the **?** buttons.
 
 1. Define profiles and groups, patch fixtures into a loadout, and select that
-   loadout as active on the Fixtures page.
-2. Open Moods and create a starter or a new mood. New moods start at 80-100%
+   loadout as active in Inventory.
+2. Open Design and create a starter or a new mood. New moods start at 80-100%
    intensity. The starter keeps groups named Front steady at 80% and gives
    other groups a blue/purple palette. Edit colours, intensity bounds, UV, beats
    per change, smoothness, hue variance, and crossfade duration.
@@ -85,7 +85,7 @@ Schema-1 backups from the configuration-only release load with an empty mood lis
 
 Edit a mood to add comma-separated tags (such as Sunday, Youth or Concert) and
 associate it with any number of loadouts. No loadout association means it is
-available to all loadouts. Use the Moods search and tag/loadout filters to find
+available to all loadouts. Use the Design search and tag/loadout filters to find
 saved moods. Associations are organizational: they do not prevent selecting
 or playing a mood, and do not change its lighting.
 
@@ -126,7 +126,7 @@ latches blackout; changing a Pause mood to Base or Effect clears its Pause assig
 
 ### Temporary Effects
 
-Choose **Moods > New effect**, select groups and target intensities, then save.
+Choose **Design > New effect**, select groups and target intensities, then save.
 Effects can be assigned to any Show button alongside Base and Atmosphere moods;
 their buttons are orange with a **TEMP EFFECT** label, distinct from saved
 Atmosphere/Base selections and the fixed amber Pause control.
@@ -174,7 +174,7 @@ Changing settings or leaving the Moods page stops the preview.
 
 ### Algam Lighting SLIMPAR1210 QUAD
 
-On Fixtures, select **Algam Lighting SLIMPAR1210 QUAD (8ch)** and apply the
+In Inventory, select **Algam Lighting SLIMPAR1210 QUAD (8ch)** and apply the
 profile, then assign it to fixtures at their actual DMX addresses. Set the light
 to DMX mode; this profile uses its eight-channel map:
 
@@ -215,7 +215,7 @@ For single-colour LED spots with just one intensity channel, use the
 master fader. If the spot has extra channels (strobe, modes), add them as
 fixed channels at their no-effect values.
 
-On **Fixtures**, choose **Choose template** to search and filter the template
+In **Inventory**, choose **Choose template** to search and filter the template
 library by category and manufacturer. Selecting a template opens its profile
 editor for review. The QLC+ catalogue includes modes that cannot yet be
 converted automatically; these explain why they are unavailable. Custom QLC+
@@ -325,12 +325,12 @@ browser WebUSB; ENTTEC Open DMX USB is unsupported.
 
 1. Configure and simulate the same fixture profiles, loadout, and moods first.
    Verify each fixture manual's channel mode and safe fixed values.
-2. On the Output page, select the exact interface model, refresh serial ports,
+2. Under **Inventory > Output & backup**, select the exact interface model, refresh serial ports,
    choose the correct device, and apply settings. Windows uses a port such as
    `COM3`; on the Pi prefer a stable `/dev/serial/by-id/` path.
 3. Wait for Saved, then explicitly enable USB output. The first frame is blacked
    out, even if a simulation was running.
-4. In Moods, select a mood, lower master brightness, and confirm **Release USB
+4. In Design, select a mood, lower master brightness, and confirm **Release USB
    blackout (real lights)**. Controls and saved mood edits now affect real lights.
 5. Use Blackout at any time, or **Black out & disable USB** before repatching or
    disconnecting. Faults disarm USB and require an explicit retry after cleanup.
@@ -364,15 +364,25 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
    Each show has its own 8-24 mood buttons and Pause assignment; moods can be
    reused in several shows. Filter mood choices by tag when assigning buttons.
    A show can optionally be associated with one loadout. Select the matching
-   loadout on Fixtures before entering Show; switching shows never changes the
+   loadout in Inventory before entering Show; switching shows never changes the
    patch or current lighting automatically. Disable USB before changing loadout.
    Older configurations retain their existing layout as the Default show.
    Choose a dedicated low-light **Pause** mood, or create the supplied starting
    point (static warm lighting at 10% intensity with UV off). Adjust its settings
-   in Moods for your fixtures and stage. Unassigned buttons are disabled.
+   in Design for your fixtures and stage. Unassigned buttons are disabled.
+   Pick an optional image for each button from the built-in Lucide icon library.
+   Images belong to the show slot, not the mood, and persist in backups. Older
+   releases cannot import backups containing button images; keep an older
+   backup if you may roll back. Preview the layout before handing it to the
+   operator.
 2. Wait for Saved and choose **Enter show mode**. The grid fills the browser
    viewport; setup headers, navigation, and backups are hidden. **Fullscreen**
    optionally hides browser chrome where supported.
+   In Show, **Choose show** switches to another compatible saved layout without
+   changing the patch or lighting. A show requiring a different loadout is
+   unavailable until a technician changes the loadout with USB disabled.
+   Shows with more than eight buttons use numbered pages; Blackout, Pause,
+   Tap tempo and the master remain available on every page.
 3. Use the fixed bottom row: **Blackout**, **Pause**, **Tap tempo**. Blackout is
    immediate, but is **not latched against Show selections**: tapping any Mood,
    Base or Pause button selects it and resumes lighting through its crossfade.
@@ -396,7 +406,7 @@ Entering Show enables a saved USB interface with a configured port once, in
 blackout. Simulation-only settings stay simulated. Already-enabled output is
 left unchanged; failed attempts are not automatically retried. A USB
 fault disables normal performance actions until addressed outside Show.
-While USB output is enabled, **Reconnect USB** in the top strip closes and
+While USB output is enabled, **Troubleshooting > Reconnect USB** closes and
 reopens the selected interface and sends the current frame without commanding
 blackout or changing the current selections. The interface may retain its last
 frame during the interruption; this is not a safety stop. A reconnect failure
@@ -411,7 +421,7 @@ not changes from another browser; multi-operator ownership is not implemented.
 
 ### Browser microphone tempo
 
-In Show, toggle **Mic OFF / ON** and grant microphone access. Choose **Kick**
+In Show, open **Sound**, toggle **Mic OFF / ON** and grant microphone access. Choose **Kick**
 (40-180 Hz, default), **Snare** (700-5000 Hz), or **Full band**. These frequency
 bands emphasize likely drum transients; they do not isolate instruments from
 a live mix. Audio is analysed only in the browser, never recorded, uploaded,

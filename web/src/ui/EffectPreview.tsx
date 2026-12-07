@@ -62,7 +62,7 @@ export function EffectPreview({ config, mood, runtime }: { config: Config; mood:
       <button className="button" disabled={none} onClick={() => { setBaseID(''); setAtmosphereID('') }}>No background</button>
     </div>
     <p className="subtle" role="status">{started !== null ? releaseAt === null ? 'Preview running' : 'Preview releasing' : frame ? 'Preview finished' : 'Preview stopped'} | {none ? 'No background moods' : 'Selected background moods'} | Master 100%</p>
-    {!patched && <p className="subtle">Patch fixtures into the active loadout on the Fixtures page to see the effect.</p>}
+    {!patched && <p className="subtle">Patch fixtures into the active loadout in Inventory to see the effect.</p>}
     {none && !mood.effect?.overrideColour && <p className="subtle">Intensity-only effects cannot add colour to dark RGB fixtures. Enable Override colour and UV to see colour from darkness. White-only spots still follow intensity.</p>}
     {error && <p className="inline-error" role="alert">{error}</p>}
     <div className="profile-grid">

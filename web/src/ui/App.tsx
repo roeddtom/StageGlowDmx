@@ -9,9 +9,10 @@ import { Heading, Help, Panel } from './Panel'
 import { Show, ShowSetup } from './Show'
 import { TemplatePicker } from './TemplatePicker'
 import { TemplateReview } from './TemplateReview'
+import './inventory.css'
 
 type Page = 'output' | 'fixtures' | 'moods' | 'show'
-const pageLabels: Record<Page, string> = { output: 'Output', fixtures: 'Fixtures', moods: 'Moods', show: 'Show' }
+const pageLabels: Record<'fixtures' | 'moods' | 'show', string> = { fixtures: 'Inventory', moods: 'Design', show: 'Show' }
 
 class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -57,6 +58,7 @@ export function App() {
   const [saveError, setSaveError] = useState('')
   const [remoteConflict, setRemoteConflict] = useState(false)
   const [editorEpoch, setEditorEpoch] = useState(0)
+  const [moodDraftDirty, setMoodDraftDirty] = useState(false)
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved')
   const [editVersion, setEditVersion] = useState(0)
   const [commandBusy, setCommandBusy] = useState(false)
@@ -169,7 +171,7 @@ export function App() {
   }
 
   const reloadServerConfig = async () => {
-    if (!window.confirm('Discard local configuration edits and reload the newer server configuration?')) return
+    if (!window.confirm(`Discard local configuration edits${moodDraftDirty ? ' and the unapplied mood draft' : ''} and reload the newer server configuration?`)) return
     try {
       const latest = await request<Config>('/api/config')
       setBackendConnected(true)
@@ -181,6 +183,7 @@ export function App() {
       savedVersionRef.current = versionRef.current
       setEditVersion(versionRef.current)
       setEditorEpoch((epoch) => epoch + 1)
+      setMoodDraftDirty(false)
       setSaveState('saved')
       setSaveError('')
       setRemoteConflict(false)
@@ -290,7 +293,7 @@ export function App() {
     )
   }
 
-  if (performing) return <Show config={config} runtime={runtime} ready={saveState !== 'error' && backendConnected && runtime !== null} busy={commandBusy} onUpdate={updateConfig} onCommand={simulation} onReconnect={reconnectOutput} onExit={() => setPerforming(false)} message={saveError || notice} onDismiss={() => { setSaveError(''); setNotice('') }} />
+  if (performing) return <Show config={config} runtime={runtime} ready={saveState !== 'error' && backendConnected && runtime !== null} canSwitchShows={saveState === 'saved' && backendConnected && runtime !== null} busy={commandBusy} onUpdate={updateConfig} onCommand={simulation} onReconnect={reconnectOutput} onExit={() => setPerforming(false)} message={saveError || notice} onDismiss={() => { setSaveError(''); setNotice('') }} />
 
   return (
     <div className="app-shell">
@@ -308,14 +311,14 @@ export function App() {
       <div className="safety-banner" role="status">
         <span className="safety-icon">!</span>
         <span><strong>{!runtime ? 'Output state unknown.' : runtime.outputEnabled ? 'Physical USB output enabled.' : runtime.output.state === 'fault' ? 'USB output fault - check fixtures.' : 'USB output disabled / simulation only.'}</strong> {!runtime ? 'Connection lost; lights may still be running.' : runtime.output.state === 'fault' ? 'The interface may retain its last frame. Art-Net unavailable.' : 'Art-Net unavailable. Frame writes do not confirm fixture state.'}</span>
-        <span className={runtime?.blackout ? 'blackout-pill' : 'blackout-pill unconfirmed'}><i /> {runtime ? `${runtime.outputEnabled ? 'USB' : 'SIM'} ${runtime.blackout ? 'BLACKOUT' : 'RUNNING'}` : 'UNKNOWN'}</span>
+        <span className={runtime?.blackout ? 'blackout-pill' : 'blackout-pill unconfirmed'}><i /> {runtime ? `${runtime.outputEnabled ? 'USB' : 'SIM'} ${runtime.blackout ? 'BLACKOUT REQUESTED' : 'RUNNING REQUESTED'}` : 'UNKNOWN'}</span>
         <button className="button danger-button small" disabled={commandBusy} onClick={() => void simulation({ action: 'blackout', enabled: true })}>Blackout</button>
         {(runtime?.outputEnabled || !runtime) && <button className="button small" disabled={commandBusy} onClick={() => void enableOutput(false)}>Disable USB</button>}
       </div>
 
       <nav className="main-nav" aria-label="Main navigation">
-        {(['output', 'fixtures', 'moods', 'show'] as Page[]).map((item) => (
-          <button key={item} className={page === item ? 'nav-item active' : 'nav-item'} onClick={() => setPage(item)}>
+        {(['fixtures', 'moods', 'show'] as const).map((item) => (
+          <button key={item} className={page === item || (item === 'fixtures' && page === 'output') ? 'nav-item active' : 'nav-item'} onClick={() => setPage(item)}>
             <span className={`nav-mark ${item}`} aria-hidden="true" />
             {pageLabels[item]}
           </button>
@@ -325,18 +328,27 @@ export function App() {
       </nav>
 
       <main className="content">
+        {(page === 'fixtures' || page === 'output') && <nav className="inventory-navigation" aria-label="Inventory sections">
+          <button className="button" aria-current={page === 'fixtures' ? 'page' : undefined} onClick={() => setPage('fixtures')}>Profiles, groups &amp; loadouts</button>
+          <button className="button" aria-current={page === 'output' ? 'page' : undefined} onClick={() => setPage('output')}>Output &amp; backup</button>
+        </nav>}
         <div hidden={page !== 'output'}>
           <SectionHeading kicker="CONNECTION" title="Output" description="Choose how StageGlow reaches your fixtures. USB output stays blacked out until you release it; entering Show enables a configured USB interface automatically. Backups exclude machine-local output settings." />
           <Output config={config} runtime={runtime} ready={saveState === 'saved' && backendConnected && runtime !== null} busy={commandBusy} onUpdate={updateConfig} onEnable={enableOutput} onNotice={setNotice} />
           <ArtNetSettings key={editorEpoch} config={config} onUpdate={updateConfig} onNotice={setNotice} />
-          <Backup saveState={saveState} onImported={applyImportedConfig} onNotice={setNotice} onConnection={setBackendConnected} />
+          <Backup saveState={saveState} moodDraftDirty={moodDraftDirty} onImported={(next) => { setMoodDraftDirty(false); applyImportedConfig(next) }} onNotice={setNotice} onConnection={setBackendConnected} />
         </div>
         <div hidden={page !== 'fixtures'}>
-          {runtime?.outputEnabled && <p className="inline-error">Patch editing is locked while USB output is enabled. Use Disable USB in the banner or on the Output page first.</p>}
+          {runtime?.outputEnabled && <p className="inline-error">Patch editing is locked while USB output is enabled. Use Disable USB in the banner or under Output &amp; backup first.</p>}
           <fieldset className="patch-controls" disabled={!runtime || runtime.outputEnabled || commandBusy}><Fixtures key={editorEpoch} config={config} onUpdate={updateConfig} onNotice={setNotice} /></fieldset>
         </div>
-        <div hidden={page !== 'moods'}><Moods key={editorEpoch} visible={page === 'moods'} config={config} runtime={runtime} ready={saveState === 'saved' && backendConnected && runtime !== null} busy={commandBusy} onUpdate={updateConfig} onCommand={simulation} onNotice={setNotice} /></div>
-        {page === 'show' && <ShowSetup config={config} ready={saveState === 'saved' && backendConnected && runtime !== null} onUpdate={updateConfig} onEnter={() => { setNotice(''); setPerforming(true) }} />}
+        <div hidden={page !== 'moods'}><Moods key={editorEpoch} visible={page === 'moods'} config={config} runtime={runtime} ready={saveState === 'saved' && backendConnected && runtime !== null} busy={commandBusy} onUpdate={updateConfig} onCommand={simulation} onNotice={setNotice} onDirtyChange={setMoodDraftDirty} /></div>
+        {page === 'show' && <ShowSetup config={config} ready={saveState === 'saved' && backendConnected && runtime !== null} onUpdate={updateConfig} onEnter={() => {
+          if (moodDraftDirty && !window.confirm('Enter Show and discard the unapplied mood draft?')) return
+          setMoodDraftDirty(false)
+          setNotice('')
+          setPerforming(true)
+        }} />}
       </main>
 
       <footer className="footer">
@@ -509,7 +521,14 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
   return <div className="fixtures-page">
     <SectionHeading kicker="RIG CONFIGURATION" title="Fixtures" description="Define fixture channel maps, organize groups, and patch your active rig. Collapse sections you rarely change; StageGlow remembers which are open on this device." />
 
-    <Panel id="fixtures-profiles" kicker="01 / CHANNEL MAPS" title="Fixture profiles" defaultCollapsed={config.profiles.length > 0}
+    <div className="inventory-overview">
+      <div><strong>Active loadout: {config.loadouts.find((loadout) => loadout.id === config.activeLoadoutId)?.name ?? 'None'}</strong>
+        <p>Prepare profiles and groups, then patch the active loadout. Patch editing is locked while USB output is enabled; disable USB on Output before editing.</p></div>
+      <ol><li>Profiles &amp; templates</li><li>Groups</li><li>Loadouts &amp; patch</li><li>Output &amp; backup</li></ol>
+    </div>
+    <div className="inventory-warning"><strong>Check fixed and blackout values against the actual fixture’s DMX chart.</strong> Zero is not necessarily safe. Templates, defaults and configuration validation do not verify a physical fixture.</div>
+
+    <Panel id="fixtures-profiles" kicker="01 / CHANNEL MAPS" title="Profiles & templates" defaultCollapsed={config.profiles.length > 0}
       summary={`${config.profiles.length} profile${config.profiles.length === 1 ? '' : 's'}`}
       action={<div className="button-row"><button className="button" onClick={() => setChoosingTemplate(true)}>Choose template</button><button className="button primary" onClick={() => {
         setProfileDraft(makeTemplate('Custom fixture', ['white'])); setDraftTemplate(null); setProfileMessage('')
@@ -542,6 +561,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
             } else setProfileDraft({ ...profileDraft, footprint })
           }, { type: 'number', min: 1, max: 512 })}
         </div>
+        <div className="inventory-warning"><strong>Before setting fixed or blackout values:</strong> check every value against the actual fixture’s DMX chart for its selected mode. Zero is not necessarily safe; use the values required by that fixture.</div>
         <div className="channel-editor">
           <div className="channel-editor-head"><span>OFFSET</span><span>FUNCTION</span><span>SAFE VALUE</span><span>BLACKOUT VALUE</span></div>
           {profileDraft.channels.map((channel, index) => <div className="channel-editor-row" key={index}>
@@ -567,8 +587,8 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
         <div className="editor-footer"><button className="button primary" onClick={saveProfile}>Apply profile</button><span>Changes are staged until applied and then autosaved.</span></div>
       </div>}
 
-    <div className="two-column">
-      <Panel id="fixtures-groups" kicker="02 / REUSABLE IDENTITIES" title="Fixture groups" help="Reusable groups targeted by your moods, such as Front, Back or Floor. Moods set colour and intensity per group."
+    <div className="inventory-sections">
+      <Panel id="fixtures-groups" kicker="02 / REUSABLE IDENTITIES" title="Groups" help="Reusable groups targeted by your moods, such as Front, Back or Floor. Moods set colour and intensity per group."
         summary={config.groups.map((group) => group.name).join(', ') || 'No groups'}>
         <div className="group-list">
           {config.groups.map((group) => <div className="group-row" key={group.id}>
@@ -581,8 +601,9 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
         <form className="inline-form" onSubmit={addGroup}><input aria-label="New group name" placeholder="e.g. Front" value={groupName} onChange={(event) => setGroupName(event.target.value)} /><button className="button small" type="submit">Add group</button></form>
       </Panel>
 
-      <Panel id="fixtures-loadout" kicker="03 / RIG PATCH" title="Loadout" help="A loadout is the fixtures patched for one venue or rig. Addresses run from 1 to 512; overlapping addresses are rejected. Duplicate a loadout to adapt it for another stage."
+      <Panel id="fixtures-loadout" kicker="03 / RIG PATCH" title="Loadouts & patch" help="A loadout is the fixtures patched for one venue or rig. Addresses run from 1 to 512; overlapping addresses are rejected. Duplicate a loadout to adapt it for another stage."
         summary={currentLoadout ? `${currentLoadout.name} - ${currentLoadout.fixtures.length} fixtures` : 'No loadout'}>
+        <p className="inventory-guidance"><strong>Selecting another loadout changes the active patch immediately.</strong> Creating or duplicating a loadout also makes it active. Make this choice with USB disabled and check the intended rig before output.</p>
         <div className="loadout-picker">
           <label className="field">Active loadout
             <select aria-label="Active loadout" value={currentLoadout?.id ?? ''} onChange={(event) => changeLoadout(event.target.value)}>
@@ -596,7 +617,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
         </div>
         <form className="inline-form" onSubmit={addLoadout}><input aria-label="New loadout name" placeholder="New loadout name" value={newLoadoutName} onChange={(event) => setNewLoadoutName(event.target.value)} /><button className="button small" type="submit">Create</button></form>
         {currentLoadout && <>
-          <div className="loadout-name"><span>{currentLoadout.name}</span><span>{currentLoadout.fixtures.length} fixtures</span></div>
+          <div className="loadout-name"><span>Active patch: {currentLoadout.name}</span><span>{currentLoadout.fixtures.length} fixtures</span></div>
           <div className="fixture-table-wrap"><table className="fixture-table"><thead><tr><th>FIXTURE</th><th>PROFILE</th><th>ADDRESS</th><th>GROUP</th><th /></tr></thead>
             <tbody>{currentLoadout.fixtures.map((fixture) => {
               const profile = config.profiles.find((item) => item.id === fixture.profileId)
@@ -605,6 +626,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
             })}</tbody></table>
             {currentLoadout.fixtures.length === 0 && <div className="empty-state">This loadout has no fixtures.</div>}
           </div>
+          <p className="inventory-guidance">To patch a fixture, first create a profile and a group. The new fixture starts with the first available profile and group and address 1; review all three before applying.</p>
           <button className="button secondary add-fixture" onClick={() => setFixtureDraft({ id: makeId(), name: '', profileId: config.profiles[0]?.id ?? '', startAddress: 1, groupId: config.groups[0]?.id ?? '' })}>+ Add fixture</button>
           {fixtureDraft && <form className="editor-box fixture-editor" onSubmit={saveFixture}>
             <div className="editor-title"><div><div className="section-kicker">PATCH FIXTURE</div><h3>{currentLoadout.fixtures.some((item) => item.id === fixtureDraft.id) ? 'Edit fixture' : 'Add fixture'}</h3></div><button type="button" className="text-button" onClick={() => setFixtureDraft(null)}>Cancel</button></div>
@@ -621,6 +643,10 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
               {input('Start address', fixtureDraft.startAddress, (raw) => setFixtureDraft({ ...fixtureDraft, startAddress: Number(raw) }), { type: 'number', min: 1, max: 512 })}
               <label className="field">Group<select value={fixtureDraft.groupId} onChange={(event) => setFixtureDraft({ ...fixtureDraft, groupId: event.target.value })}><option value="">Choose group</option>{config.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
             </div>
+            <p className="inventory-guidance">
+              Selected: {fixtureProfile?.name ?? 'no profile'} · {config.groups.find((group) => group.id === fixtureDraft.groupId)?.name ?? 'no group'} · DMX {fixtureDraft.startAddress}{fixtureProfile ? `–${fixtureDraft.startAddress + fixtureProfile.footprint - 1}` : ' (choose a profile for range)'}.
+              {' '}Confirm the real fixture’s address and mode. Overlaps and ranges outside 1–512 are rejected on apply.
+            </p>
             {hasMovement(fixtureProfile) && <>
               <div className="template-warning">Set a restricted pan/tilt working area for this fixture before enabling physical output. These defaults are only a starting point; verify the stage, mounting orientation, and clearances in person.</div>
               <div className="form-grid two">
@@ -636,10 +662,19 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
         {!currentLoadout && config.loadouts.length === 0 && <div className="empty-state">Create your first loadout above.</div>}
       </Panel>
     </div>
+    <Panel id="fixtures-commissioning" kicker="04 / HANDOFF" title="Commissioning & backup" summary="Manual checklist">
+      <p className="inventory-guidance">Manual checklist only: this does not certify the rig or test a fixture. Complete it with a technician and an independent physical stop available.</p>
+      <ol className="inventory-checklist">
+        <li>Compare each actual fixture’s DMX mode, channel map, fixed and blackout values with its DMX chart.</li>
+        <li>Check each fixture’s physical address against the active patch; review movement limits, mounting and clearances.</li>
+        <li>Configure output separately under Output &amp; backup. Follow the commissioning guide and test the actual rig with a physical stop available.</li>
+        <li>Export a backup from Output after saving. Backups exclude machine-local output settings; restoring returns to simulation and the interface and port must be configured again.</li>
+      </ol>
+    </Panel>
   </div>
 }
 
-function Backup({ saveState, onImported, onNotice, onConnection }: { saveState: string; onImported: (config: Config) => void; onNotice: (message: string) => void; onConnection: (connected: boolean) => void }) {
+function Backup({ saveState, moodDraftDirty, onImported, onNotice, onConnection }: { saveState: string; moodDraftDirty: boolean; onImported: (config: Config) => void; onNotice: (message: string) => void; onConnection: (connected: boolean) => void }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -652,7 +687,7 @@ function Backup({ saveState, onImported, onNotice, onConnection }: { saveState: 
     catch { onNotice('That file is not valid JSON. Your current configuration was not changed.'); return }
     const errors = validateConfig(parsed)
     if (errors.length) { onNotice(`Backup not imported: ${errors[0]}`); return }
-    if (!window.confirm('Replace the saved configuration with this backup? This cannot be undone.')) return
+    if (!window.confirm(`Replace the saved configuration with this backup?${moodDraftDirty ? ' The unapplied mood draft will also be lost.' : ''} This cannot be undone.`)) return
     setBusy(true)
     try {
       const canonical = await request<Config>('/api/config/import', { method: 'POST', body: JSON.stringify(parsed) })

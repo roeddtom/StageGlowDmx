@@ -98,9 +98,16 @@ export type Config = {
   savedShows?: ShowLayout[]
 }
 
-export type ShowLayout = { id?: string; name?: string; loadoutId?: string; slots: string[]; pauseMoodId: string }
+export type ShowLayout = { id?: string; name?: string; loadoutId?: string; slots: string[]; slotIcons?: string[]; pauseMoodId: string }
 export const maxShowSlots = 24
 export const emptyShow = (): ShowLayout => ({ id: 'default', name: 'Default show', slots: Array<string>(8).fill(''), pauseMoodId: '' })
+
+export function selectCompatibleShow(config: Config, id: string): Config | null {
+  const current = { ...emptyShow(), ...(config.show ?? {}) }
+  const next = (config.savedShows ?? []).find((show) => show.id === id)
+  if (!next || (next.loadoutId && next.loadoutId !== config.activeLoadoutId)) return null
+  return { ...config, show: next, savedShows: [...(config.savedShows ?? []).filter((show) => show.id !== id), current] }
+}
 
 export function moodMatchesLoadout(mood: Mood, loadoutId: string): boolean {
   return !mood.loadoutIds?.length || mood.loadoutIds.includes(loadoutId)
@@ -566,7 +573,7 @@ export function validateConfig(input: unknown): string[] {
   }
   const showIds = new Set<string>()
   const validateShow = (rawShow: unknown, saved: boolean) => {
-    if (!checkShape(rawShow, 'Show layout', saved ? ['id', 'name', 'slots', 'pauseMoodId'] : ['slots', 'pauseMoodId'], ['id', 'name', 'loadoutId'])) return
+    if (!checkShape(rawShow, 'Show layout', saved ? ['id', 'name', 'slots', 'pauseMoodId'] : ['slots', 'pauseMoodId'], ['id', 'name', 'loadoutId', 'slotIcons'])) return
     const show = rawShow as ShowLayout
     if (saved || show.id !== undefined || show.name !== undefined) {
       if (!isText(show.id) || !isText(show.name) || showIds.has(show.id)) errors.push('Shows need unique IDs and names.')
@@ -577,6 +584,10 @@ export function validateConfig(input: unknown): string[] {
     if (!Array.isArray(show.slots) || show.slots.length < 8 || show.slots.length > maxShowSlots ||
       show.slots.some((id) => typeof id !== 'string' || (id !== '' && !moodIds.has(id)))) {
       errors.push('Show needs 8-24 slots, each an existing mood ID or blank.')
+    }
+    if ('slotIcons' in show && (!Array.isArray(show.slotIcons) || (show.slotIcons.length !== 0 && show.slotIcons.length !== show.slots?.length) ||
+      show.slotIcons.some((id) => typeof id !== 'string' || (id !== '' && !/^[a-z0-9-]{1,48}$/.test(id))))) {
+      errors.push('Show images must match the button count and use valid icon IDs.')
     }
     if (typeof show.pauseMoodId !== 'string' || (show.pauseMoodId !== '' && !moodIds.has(show.pauseMoodId))) {
       errors.push('Pause must reference an existing mood or be blank.')

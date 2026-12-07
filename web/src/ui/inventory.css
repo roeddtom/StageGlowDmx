@@ -1,0 +1,33 @@
+.fixtures-page .inventory-overview,
+.fixtures-page .inventory-warning {
+  border: 1px solid #96723c;
+  border-radius: 6px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.fixtures-page .inventory-overview {
+  border-color: #536271;
+}
+
+.fixtures-page .inventory-warning {
+  background: #292518;
+  color: #f0dbab;
+}
+
+.fixtures-page .inventory-overview p,
+.fixtures-page .inventory-guidance {
+  margin: .5rem 0 1rem;
+}
+
+.fixtures-page .inventory-overview ol,
+.fixtures-page .inventory-checklist {
+  margin: .5rem 0 0;
+  padding-left: 1.5rem;
+}
+
+.fixtures-page .inventory-overview li,
+.fixtures-page .inventory-checklist li {
+  margin: .35rem 0;
+}
+

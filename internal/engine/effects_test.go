@@ -34,7 +34,10 @@ func TestOrganizationChangesPreserveRunningMoodAndEffect(t *testing.T) {
 	c.Moods[0].LoadoutIDs = []string{"rig"}
 	c.Moods[3].Tags = []string{"Youth"}
 	c.Show.Name = "Sunday"
-	c.SavedShows = []config.Show{{ID: "other", Name: "Other", Slots: make([]string, 8)}}
+	c.Show.SlotIcons = []string{"cross", "", "", "", "", "", "", ""}
+	c.SavedShows = []config.Show{{ID: "other", Name: "Other", Slots: make([]string, 8), SlotIcons: []string{"guitar", "", "", "", "", "", "", ""}}}
+	e.Configure(c)
+	c.Show, c.SavedShows[0] = c.SavedShows[0], c.Show
 	e.Configure(c)
 	*now = now.Add(250 * time.Millisecond)
 	*controlNow = *now

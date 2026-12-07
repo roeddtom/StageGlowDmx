@@ -47,6 +47,13 @@ it('keeps Show mood types distinct and readable both idle and selected', () => {
   assert.equal(rule('.show-slot-number').color, 'inherit')
 })
 
+it('keeps mood names from creating nested scrollbars', () => {
+  const name = rule('.show-mood strong')
+  assert.equal(name.overflow, 'hidden')
+  assert.equal(name.display, '-webkit-box')
+  assert.equal(name['-webkit-line-clamp'], '3')
+})
+
 it('labels Show types without colouring legacy atmospheres or unassigned slots as Base', () => {
   assert.ok(show.includes("isBase ? 'show-base' : mood ? 'show-atmosphere' : ''"))
   assert.ok(show.includes("' / ATMOSPHERE'"))
