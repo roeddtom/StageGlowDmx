@@ -209,11 +209,23 @@ fixed channels at their no-effect values.
 
 On **Fixtures**, choose **Choose template** to search and filter the template
 library by category and manufacturer. Selecting a template opens its profile
-editor for review. To build
+editor for review. The QLC+ catalogue includes modes that cannot yet be
+converted automatically; these explain why they are unavailable. StageGlow
+only offers an imported mode when all its channels have supported, unambiguous
+QLC+ presets. Other modes need manual mapping or capabilities StageGlow does
+not support; a custom profile can be used where appropriate. Imported modes
+are unverified, and repeated colour channels are linked, not independently
+controlled. Always check the exact mode and safe values against the manual
+and test before use. To build
 your own map instead, click **New custom profile**, which remains visible even
 when the section is collapsed. It starts with one white intensity channel;
 set the channel count (1-512), name and functions to match your fixture manual,
 then click **Apply profile**. Assign the saved profile to a fixture in your loadout.
+
+The catalogue is generated from QLC+ `.qxf` files with
+`python scripts\import_qlc_fixtures.py --custom <custom-directory> --library <qlc-library-directory> --output web\src\qlc-fixtures.json`.
+Both input directories are scanned recursively; generated profiles do not
+include fixture addresses or other rig settings.
 
 Strobe and built-in programs remain separate fixed profile values, outside mood
 control, with zero blackout values. Verify these no-effect defaults against

@@ -1,12 +1,14 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import qlcFixtures from './qlc-fixtures.json' with { type: 'json' }
 import { defaultPilotWheels, emptyConfig, filterTemplates, hasPilotWheels, makeTemplate, makeMovement, profileFromTemplate, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
 
 describe('template picker', () => {
   it('filters by search, category and manufacturer', () => {
-    assert.deepEqual(filterTemplates(templates, 'fusion 9ch', 'Moving heads', 'Equinox').map(t => t.name), ['Equinox Fusion 50 MKIII (9ch)'])
-    assert.equal(filterTemplates(templates, 'fusion', 'Bars', '').length, 0)
-    assert.equal(filterTemplates(templates, '', '', 'Generic').length, 5)
+    const builtins = templates.filter(t => !t.source)
+    assert.deepEqual(filterTemplates(builtins, 'fusion 9ch', 'Moving heads', 'Equinox').map(t => t.name), ['Equinox Fusion 50 MKIII (9ch)'])
+    assert.equal(filterTemplates(builtins, 'fusion', 'Bars', '').length, 0)
+    assert.equal(filterTemplates(builtins, '', '', 'Generic').length, 5)
   })
   it('creates a profile with the selected template defaults', () => {
     const template = templates.find(t => t.name.startsWith('Equinox Fusion'))
@@ -14,6 +16,17 @@ describe('template picker', () => {
     assert.equal(profile.name, `${template.name} fixture`)
     assert.equal(profile.channels[7].value, 255)
     assert.equal(profile.channels[7].blackoutValue, 255)
+  })
+  it('only offers valid converted QLC+ profiles and preserves catalogue metadata', () => {
+    const imported = qlcFixtures
+    assert.ok(imported.some(t => t.source === 'Custom'))
+    assert.ok(imported.some(t => t.source === 'QLC+ library'))
+    assert.ok(imported.some(t => t.unavailableReason))
+    assert.throws(() => profileFromTemplate(imported.find(t => t.unavailableReason)))
+    for (const template of imported.filter(t => !t.unavailableReason)) {
+      assert.deepEqual(validateConfig({ ...emptyConfig(), profiles: [profileFromTemplate(template)] }), [], template.name)
+      assert.equal(template.kinds.length, template.channelNames.length, template.name)
+    }
   })
 })
 

@@ -174,6 +174,12 @@ export type FixtureTemplate = {
   kinds: ChannelKind[]
   fixedValues?: Record<number, number>
   blackoutValues?: Record<number, number>
+  model?: string
+  mode?: string
+  author?: string
+  source?: string
+  channelNames?: string[]
+  unavailableReason?: string
 }
 
 export const templates: FixtureTemplate[] = [
@@ -193,12 +199,14 @@ export const templates: FixtureTemplate[] = [
 export function filterTemplates(items: FixtureTemplate[], search: string, category: string, manufacturer: string): FixtureTemplate[] {
   const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean)
   return items.filter((item) => {
-    const text = `${item.name} ${item.manufacturer} ${item.category} ${item.kinds.length}ch`.toLowerCase()
+    const count = item.channelNames?.length ?? item.kinds.length
+    const text = `${item.name} ${item.manufacturer} ${item.category} ${item.model ?? ''} ${item.mode ?? ''} ${item.source ?? ''} ${count}ch`.toLowerCase()
     return (!category || item.category === category) && (!manufacturer || item.manufacturer === manufacturer) && words.every((word) => text.includes(word))
   })
 }
 
 export function profileFromTemplate(template: FixtureTemplate): Profile {
+  if (template.unavailableReason) throw new Error('This template cannot be converted to a profile.')
   return {
     id: makeId(),
     name: `${template.name} fixture`,

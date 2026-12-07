@@ -80,10 +80,14 @@ h1, h2, h3, p { margin-top: 0; }
 .template-picker h2 { margin: 5px 0; }
 .template-count { margin: 16px 0 10px; }
 .template-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; }
-.template-choice { min-width: 0; padding: 14px; text-align: left; border: 1px solid #3b4543; border-radius: 8px; background: #1b2120; color: var(--text); }
-.template-choice:hover, .template-choice:focus-visible { border-color: var(--mint); }
-.template-choice strong, .template-choice span { display: block; overflow-wrap: anywhere; }
-.template-choice span { margin-top: 6px; color: var(--muted); font-size: 11px; }
+.template-card { min-width: 0; padding: 14px; border: 1px solid #3b4543; border-radius: 8px; background: #1b2120; }
+.template-card strong, .template-card span { display: block; overflow-wrap: anywhere; }
+.template-card span { margin: 6px 0 10px; color: var(--muted); font-size: 11px; }
+.template-card details { color: var(--amber); font-size: 12px; }
+.template-card details p { margin: 8px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.template-card .button { margin-top: 10px; }
+.template-unavailable { color: var(--amber); font-size: 12px; line-height: 1.4; }
+.template-available { display: flex; gap: 8px; align-items: center; margin-top: 15px; color: var(--muted); font-size: 12px; }
 .template-pagination { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 16px; color: var(--muted); font-size: 12px; }
 .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .profile-card { min-width: 0; padding: 15px; border: 1px solid #343d3b; border-radius: 9px; background: #1b2120; }

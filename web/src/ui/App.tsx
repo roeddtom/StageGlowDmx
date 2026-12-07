@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   channelKinds, defaultMovementLimits, hasMovement, makeId, makeTemplate, profileFromTemplate, validateConfig,
-  type ChannelKind, type Config, type Fixture, type Group, type Loadout, type Profile, type ProfileChannel, type RuntimeState,
+  type ChannelKind, type Config, type Fixture, type FixtureTemplate, type Group, type Loadout, type Profile, type ProfileChannel, type RuntimeState,
 } from '../model'
 import { Moods, type SimulationCommand } from './Moods'
 import { ArtNetSettings, Output } from './Output'
@@ -378,6 +378,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
   const [profileDraft, setProfileDraft] = useState<Profile | null>(null)
   const [profileMessage, setProfileMessage] = useState('')
   const [choosingTemplate, setChoosingTemplate] = useState(false)
+  const [draftTemplate, setDraftTemplate] = useState<FixtureTemplate | null>(null)
 
   const update = (patch: Partial<Config>) => onUpdate({ ...config, ...patch })
   const changeLoadout = (id: string) => {
@@ -491,7 +492,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
   }
 
   if (choosingTemplate) return <TemplatePicker onBack={() => setChoosingTemplate(false)} onChoose={(template) => {
-    setProfileDraft(profileFromTemplate(template)); setProfileMessage(''); setChoosingTemplate(false)
+    setProfileDraft(profileFromTemplate(template)); setDraftTemplate(template); setProfileMessage(''); setChoosingTemplate(false)
   }} />
 
   return <div className="fixtures-page">
@@ -500,7 +501,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
     <Panel id="fixtures-profiles" kicker="01 / CHANNEL MAPS" title="Fixture profiles" defaultCollapsed={config.profiles.length > 0}
       summary={`${config.profiles.length} profile${config.profiles.length === 1 ? '' : 's'}`}
       action={<div className="button-row"><button className="button" onClick={() => setChoosingTemplate(true)}>Choose template</button><button className="button primary" onClick={() => {
-        setProfileDraft(makeTemplate('Custom fixture', ['white'])); setProfileMessage('')
+        setProfileDraft(makeTemplate('Custom fixture', ['white'])); setDraftTemplate(null); setProfileMessage('')
       }}>New custom profile</button></div>}
       help={<><p>Create a custom profile without a template, or choose a fixture template such as White spot (1ch) or Equinox Fusion 50 MKIII (9ch).</p><p><strong>Templates are starting points, not proof of fixture compatibility.</strong> Confirm channel order, shutter behavior, and safe values against the fixture manual before physical output.</p></>}>
       <div className="profile-grid">
@@ -508,13 +509,16 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
         {config.profiles.map((profile) => <article className="profile-card" key={profile.id}>
           <div className="card-title-row"><div><h3>{profile.name}</h3><span className="subtle">{profile.footprint} channels</span></div><span className="profile-tag">{hasMovement(profile) ? (profile.channels.some((channel) => channel.kind === 'red') ? 'MOVING RGB' : 'MOVING WHITE') : profile.channels.some((channel) => channel.kind === 'red') ? 'RGB PROFILE' : 'WHITE PROFILE'}</span></div>
           <div className="channel-chips">{profile.channels.slice().sort((a, b) => a.offset - b.offset).map((channel) => <span className={`channel-chip ${channel.kind}`} key={channel.offset}><b>{channel.offset}</b> {channel.kind === 'fixed' ? `fixed ${channel.value}` : channel.kind}</span>)}</div>
-          <div className="card-actions"><button className="text-button" onClick={() => { setProfileDraft(structuredClone(profile)); setProfileMessage('') }}>Edit map</button><button className="text-button danger-text" onClick={() => deleteProfile(profile)}>Delete</button></div>
+          <div className="card-actions"><button className="text-button" onClick={() => { setProfileDraft(structuredClone(profile)); setDraftTemplate(null); setProfileMessage('') }}>Edit map</button><button className="text-button danger-text" onClick={() => deleteProfile(profile)}>Delete</button></div>
         </article>)}
       </div>
     </Panel>
       {profileDraft && <div className="panel editor-box">
         <div className="editor-title"><div><div className="section-kicker">PROFILE EDITOR</div><h3>{config.profiles.some((item) => item.id === profileDraft.id) ? 'Edit profile' : 'New fixture profile'}</h3></div><button className="text-button" onClick={() => setProfileDraft(null)}>Cancel</button></div>
-        {!config.profiles.some((item) => item.id === profileDraft.id) && <div className="template-warning">Confirm channel order, shutter behavior, and safe values against the fixture manual before use. For a one-channel spot, map its intensity channel as <strong>white</strong>. The Fusion 50 MKIII 9ch template maps CH1 Pan, CH2 Tilt, CH3 Dimmer, CH4-7 RGBW, CH8 speed (preset to 255), and CH9 reset (held at 0, outside the reset range). Confirm the speed setting and reset range in the manual before enabling output.</div>}
+        {!config.profiles.some((item) => item.id === profileDraft.id) && <div className="template-warning">Confirm channel order, shutter behavior, and safe values against the fixture manual before use. For a one-channel spot, map its intensity channel as <strong>white</strong>.</div>}
+        {draftTemplate?.name === 'Equinox Fusion 50 MKIII (9ch)' && <div className="template-warning">The Fusion 50 MKIII 9ch template maps CH1 Pan, CH2 Tilt, CH3 Dimmer, CH4-7 RGBW, CH8 speed (preset to 255), and CH9 reset (held at 0, outside the reset range). Confirm the speed setting and reset range in the manual before enabling output.</div>}
+        {draftTemplate?.source && <div className="template-warning"><strong>Unverified QLC+ import:</strong> {draftTemplate.name}. Repeated colour channels are linked. Verify every channel and the exact mode against the fixture manual before using physical output.
+          <div>QLC+ channel order: {draftTemplate.channelNames?.map((name, offset) => `${offset}: ${name}`).join('; ')}</div></div>}
         {profileDraft.channels.some((channel) => channel.kind === 'pilot150-shutter') && <div className="template-warning"><strong>PR Lighting Pilot 150 PR-2150 only:</strong> set setup option 6 OFF (8-bit) and disable standalone options. Reserve all 8 addresses: CH1–3 fixed 0 in the exact template are controlled by mood wheels, CH4 Pilot 150 shutter, CH5 pan, CH6 tilt, CH7/8 fixed 0. Edited profiles that no longer match the exact template do not gain wheel controls. No 16-bit pan/tilt. Shutter intensity is 0 for off and 22–110 for positive levels. Never map CH4 as ordinary white or dimmer: 136–247 strobes. Confirm the exact model and <a href="https://ia801809.us.archive.org/3/items/manualzilla-id-5946171/5946171.pdf" target="_blank" rel="noreferrer">manufacturer manual</a>; variants may differ. Disable output while editing, check movement limits and clearances, and commission in simulation before physical output.</div>}
         <div className="form-grid two">
           {input('Profile name', profileDraft.name, (name) => setProfileDraft({ ...profileDraft, name }))}
