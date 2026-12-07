@@ -1,6 +1,21 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultPilotWheels, emptyConfig, hasPilotWheels, makeTemplate, makeMovement, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
+import { defaultPilotWheels, emptyConfig, filterTemplates, hasPilotWheels, makeTemplate, makeMovement, profileFromTemplate, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
+
+describe('template picker', () => {
+  it('filters by search, category and manufacturer', () => {
+    assert.deepEqual(filterTemplates(templates, 'fusion 9ch', 'Moving heads', 'Equinox').map(t => t.name), ['Equinox Fusion 50 MKIII (9ch)'])
+    assert.equal(filterTemplates(templates, 'fusion', 'Bars', '').length, 0)
+    assert.equal(filterTemplates(templates, '', '', 'Generic').length, 5)
+  })
+  it('creates a profile with the selected template defaults', () => {
+    const template = templates.find(t => t.name.startsWith('Equinox Fusion'))
+    const profile = profileFromTemplate(template)
+    assert.equal(profile.name, `${template.name} fixture`)
+    assert.equal(profile.channels[7].value, 255)
+    assert.equal(profile.channels[7].blackoutValue, 255)
+  })
+})
 
 function patchedRig() {
   const config = emptyConfig()

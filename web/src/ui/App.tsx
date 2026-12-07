@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
-  channelKinds, defaultMovementLimits, hasMovement, makeId, makeTemplate, templates, validateConfig,
+  channelKinds, defaultMovementLimits, hasMovement, makeId, makeTemplate, profileFromTemplate, validateConfig,
   type ChannelKind, type Config, type Fixture, type Group, type Loadout, type Profile, type ProfileChannel, type RuntimeState,
 } from '../model'
 import { Moods, type SimulationCommand } from './Moods'
 import { ArtNetSettings, Output } from './Output'
 import { Heading, Help, Panel } from './Panel'
 import { Show, ShowSetup } from './Show'
+import { TemplatePicker } from './TemplatePicker'
 
 type Page = 'output' | 'fixtures' | 'moods' | 'show'
 const pageLabels: Record<Page, string> = { output: 'Output', fixtures: 'Fixtures', moods: 'Moods', show: 'Show' }
@@ -376,6 +377,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
   const [fixtureDraft, setFixtureDraft] = useState<Fixture | null>(null)
   const [profileDraft, setProfileDraft] = useState<Profile | null>(null)
   const [profileMessage, setProfileMessage] = useState('')
+  const [choosingTemplate, setChoosingTemplate] = useState(false)
 
   const update = (patch: Partial<Config>) => onUpdate({ ...config, ...patch })
   const changeLoadout = (id: string) => {
@@ -488,21 +490,19 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
     if (fixtureDraft) setFixtureDraft({ ...fixtureDraft, movementLimits: { ...fixtureLimits, ...patch } })
   }
 
+  if (choosingTemplate) return <TemplatePicker onBack={() => setChoosingTemplate(false)} onChoose={(template) => {
+    setProfileDraft(profileFromTemplate(template)); setProfileMessage(''); setChoosingTemplate(false)
+  }} />
+
   return <div className="fixtures-page">
     <SectionHeading kicker="RIG CONFIGURATION" title="Fixtures" description="Define fixture channel maps, organize groups, and patch your active rig. Collapse sections you rarely change; StageGlow remembers which are open on this device." />
 
     <Panel id="fixtures-profiles" kicker="01 / CHANNEL MAPS" title="Fixture profiles" defaultCollapsed={config.profiles.length > 0}
       summary={`${config.profiles.length} profile${config.profiles.length === 1 ? '' : 's'}`}
-      action={<button className="button primary" onClick={() => {
+      action={<div className="button-row"><button className="button" onClick={() => setChoosingTemplate(true)}>Choose template</button><button className="button primary" onClick={() => {
         setProfileDraft(makeTemplate('Custom fixture', ['white'])); setProfileMessage('')
-      }}>New custom profile</button>}
+      }}>New custom profile</button></div>}
       help={<><p>Create a custom profile without a template, or choose a fixture template such as White spot (1ch) or Equinox Fusion 50 MKIII (9ch).</p><p><strong>Templates are starting points, not proof of fixture compatibility.</strong> Confirm channel order, shutter behavior, and safe values against the fixture manual before physical output.</p></>}>
-      <div className="template-actions">
-        <span className="tiny-label">START A TEMPLATE</span>
-        <div className="button-row">{templates.map((template) => <button className="button small" key={template.name} onClick={() => {
-          setProfileDraft(makeTemplate(`${template.name} fixture`, template.kinds)); setProfileMessage('')
-        }}>{template.name}</button>)}</div>
-      </div>
       <div className="profile-grid">
         {config.profiles.length === 0 && <div className="empty-state">No profiles saved. Create a custom profile or choose a template to begin.</div>}
         {config.profiles.map((profile) => <article className="profile-card" key={profile.id}>

@@ -207,7 +207,9 @@ For single-colour LED spots with just one intensity channel, use the
 master fader. If the spot has extra channels (strobe, modes), add them as
 fixed channels at their no-effect values.
 
-On **Fixtures**, expand **Fixture profiles** to see the templates. To build
+On **Fixtures**, choose **Choose template** to search and filter the template
+library by category and manufacturer. Selecting a template opens its profile
+editor for review. To build
 your own map instead, click **New custom profile**, which remains visible even
 when the section is collapsed. It starts with one white intensity channel;
 set the channel count (1-512), name and functions to match your fixture manual,

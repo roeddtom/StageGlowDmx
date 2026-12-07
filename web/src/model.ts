@@ -167,19 +167,49 @@ export function tapBPM(taps: number[], now: number): { taps: number[]; bpm?: num
   return { taps: next, bpm: Math.round(60000 * (next.length - 1) / (now - next[0])) }
 }
 
-export const templates: { name: string; kinds: ChannelKind[]; fixedValues?: Record<number, number>; blackoutValues?: Record<number, number> }[] = [
-  { name: 'RGB', kinds: ['red', 'green', 'blue'] },
-  { name: 'RGBA', kinds: ['red', 'green', 'blue', 'amber'] },
-  { name: 'RGBW', kinds: ['red', 'green', 'blue', 'white'] },
-  { name: 'RGBWAUV', kinds: ['red', 'green', 'blue', 'white', 'amber', 'uv'] },
-  { name: 'White spot (1ch)', kinds: ['white'] },
-  { name: 'PR Lighting Pilot 150 PR-2150 (8ch, 8-bit)', kinds: ['fixed', 'fixed', 'fixed', 'pilot150-shutter', 'pan', 'tilt', 'fixed', 'fixed'] },
-  { name: 'Equinox Fusion 50 MKIII (9ch)', kinds: ['pan', 'tilt', 'dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed'], fixedValues: { 7: 255, 8: 0 }, blackoutValues: { 7: 255, 8: 0 } },
-  { name: 'Algam Lighting SLIMPAR1210 QUAD (8ch)', kinds: ['dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed', 'fixed'] },
-  { name: 'Algam Lighting BARWASH 244 (8ch H001)', kinds: ['dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed', 'fixed'] },
-  { name: 'Eurolite LED CBB-2 COB RGB Bar (11ch)', kinds: ['dimmer', 'fixed', 'red', 'green', 'blue', 'red', 'green', 'blue', 'fixed', 'fixed', 'fixed'] },
-  { name: 'Eurolite LED CBB-2 COB WW Bar (5ch)', kinds: ['dimmer', 'fixed', 'white', 'white', 'fixed'] },
+export type FixtureTemplate = {
+  name: string
+  manufacturer: string
+  category: string
+  kinds: ChannelKind[]
+  fixedValues?: Record<number, number>
+  blackoutValues?: Record<number, number>
+}
+
+export const templates: FixtureTemplate[] = [
+  { name: 'RGB', manufacturer: 'Generic', category: 'Generic', kinds: ['red', 'green', 'blue'] },
+  { name: 'RGBA', manufacturer: 'Generic', category: 'Generic', kinds: ['red', 'green', 'blue', 'amber'] },
+  { name: 'RGBW', manufacturer: 'Generic', category: 'Generic', kinds: ['red', 'green', 'blue', 'white'] },
+  { name: 'RGBWAUV', manufacturer: 'Generic', category: 'Generic', kinds: ['red', 'green', 'blue', 'white', 'amber', 'uv'] },
+  { name: 'White spot (1ch)', manufacturer: 'Generic', category: 'Generic', kinds: ['white'] },
+  { name: 'PR Lighting Pilot 150 PR-2150 (8ch, 8-bit)', manufacturer: 'PR Lighting', category: 'Moving heads', kinds: ['fixed', 'fixed', 'fixed', 'pilot150-shutter', 'pan', 'tilt', 'fixed', 'fixed'] },
+  { name: 'Equinox Fusion 50 MKIII (9ch)', manufacturer: 'Equinox', category: 'Moving heads', kinds: ['pan', 'tilt', 'dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed'], fixedValues: { 7: 255, 8: 0 }, blackoutValues: { 7: 255, 8: 0 } },
+  { name: 'Algam Lighting SLIMPAR1210 QUAD (8ch)', manufacturer: 'Algam Lighting', category: 'PARs', kinds: ['dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed', 'fixed'] },
+  { name: 'Algam Lighting BARWASH 244 (8ch H001)', manufacturer: 'Algam Lighting', category: 'Bars', kinds: ['dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed', 'fixed'] },
+  { name: 'Eurolite LED CBB-2 COB RGB Bar (11ch)', manufacturer: 'Eurolite', category: 'Bars', kinds: ['dimmer', 'fixed', 'red', 'green', 'blue', 'red', 'green', 'blue', 'fixed', 'fixed', 'fixed'] },
+  { name: 'Eurolite LED CBB-2 COB WW Bar (5ch)', manufacturer: 'Eurolite', category: 'Bars', kinds: ['dimmer', 'fixed', 'white', 'white', 'fixed'] },
 ]
+
+export function filterTemplates(items: FixtureTemplate[], search: string, category: string, manufacturer: string): FixtureTemplate[] {
+  const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  return items.filter((item) => {
+    const text = `${item.name} ${item.manufacturer} ${item.category} ${item.kinds.length}ch`.toLowerCase()
+    return (!category || item.category === category) && (!manufacturer || item.manufacturer === manufacturer) && words.every((word) => text.includes(word))
+  })
+}
+
+export function profileFromTemplate(template: FixtureTemplate): Profile {
+  return {
+    id: makeId(),
+    name: `${template.name} fixture`,
+    footprint: template.kinds.length,
+    channels: template.kinds.map((kind, offset) => kind === 'fixed'
+      ? { offset, kind, value: template.fixedValues?.[offset] ?? 0, blackoutValue: template.blackoutValues?.[offset] ?? 0 }
+      : { offset, kind }),
+    whiteMix: 1,
+    amberMix: 1,
+  }
+}
 
 export function makeTemplate(name: string, kinds: ChannelKind[]): Profile {
   const template = templates.find((item) => item.name === name || `${item.name} fixture` === name)

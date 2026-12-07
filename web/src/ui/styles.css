@@ -77,6 +77,14 @@ h1, h2, h3, p { margin-top: 0; }
 .tiny-label { color: #88938f; font-size: 9px; font-weight: 800; letter-spacing: 1px; }
 .template-warning { margin: -1px 0 17px; padding: 11px 13px; border-left: 2px solid #d6a64c; background: #292518; color: #d3c8aa; font-size: 11px; line-height: 1.5; }
 .template-warning strong { color: #f0dbab; }
+.template-picker h2 { margin: 5px 0; }
+.template-count { margin: 16px 0 10px; }
+.template-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; }
+.template-choice { min-width: 0; padding: 14px; text-align: left; border: 1px solid #3b4543; border-radius: 8px; background: #1b2120; color: var(--text); }
+.template-choice:hover, .template-choice:focus-visible { border-color: var(--mint); }
+.template-choice strong, .template-choice span { display: block; overflow-wrap: anywhere; }
+.template-choice span { margin-top: 6px; color: var(--muted); font-size: 11px; }
+.template-pagination { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 16px; color: var(--muted); font-size: 12px; }
 .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .profile-card { min-width: 0; padding: 15px; border: 1px solid #343d3b; border-radius: 9px; background: #1b2120; }
 .card-title-row, .editor-title, .loadout-name { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
