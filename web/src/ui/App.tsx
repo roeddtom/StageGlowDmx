@@ -8,6 +8,7 @@ import { ArtNetSettings, Output } from './Output'
 import { Heading, Help, Panel } from './Panel'
 import { Show, ShowSetup } from './Show'
 import { TemplatePicker } from './TemplatePicker'
+import { TemplateReview } from './TemplateReview'
 
 type Page = 'output' | 'fixtures' | 'moods' | 'show'
 const pageLabels: Record<Page, string> = { output: 'Output', fixtures: 'Fixtures', moods: 'Moods', show: 'Show' }
@@ -379,6 +380,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
   const [profileMessage, setProfileMessage] = useState('')
   const [choosingTemplate, setChoosingTemplate] = useState(false)
   const [draftTemplate, setDraftTemplate] = useState<FixtureTemplate | null>(null)
+  const [reviewTemplate, setReviewTemplate] = useState<FixtureTemplate | null>(null)
 
   const update = (patch: Partial<Config>) => onUpdate({ ...config, ...patch })
   const changeLoadout = (id: string) => {
@@ -491,7 +493,10 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
     if (fixtureDraft) setFixtureDraft({ ...fixtureDraft, movementLimits: { ...fixtureLimits, ...patch } })
   }
 
-  if (choosingTemplate) return <TemplatePicker onBack={() => setChoosingTemplate(false)} onChoose={(template) => {
+  if (reviewTemplate) return <TemplateReview template={reviewTemplate} onBack={() => setReviewTemplate(null)} onContinue={(profile) => {
+    setProfileDraft(profile); setDraftTemplate(reviewTemplate); setProfileMessage(''); setReviewTemplate(null); setChoosingTemplate(false)
+  }} />
+  if (choosingTemplate) return <TemplatePicker onBack={() => setChoosingTemplate(false)} onReview={setReviewTemplate} onChoose={(template) => {
     setProfileDraft(profileFromTemplate(template)); setDraftTemplate(template); setProfileMessage(''); setChoosingTemplate(false)
   }} />
 
@@ -518,7 +523,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
         {!config.profiles.some((item) => item.id === profileDraft.id) && <div className="template-warning">Confirm channel order, shutter behavior, and safe values against the fixture manual before use. For a one-channel spot, map its intensity channel as <strong>white</strong>.</div>}
         {draftTemplate?.name === 'Equinox Fusion 50 MKIII (9ch)' && <div className="template-warning">The Fusion 50 MKIII 9ch template maps CH1 Pan, CH2 Tilt, CH3 Dimmer, CH4-7 RGBW, CH8 speed (preset to 255), and CH9 reset (held at 0, outside the reset range). Confirm the speed setting and reset range in the manual before enabling output.</div>}
         {draftTemplate?.source && <div className="template-warning"><strong>Unverified QLC+ import:</strong> {draftTemplate.name}. Repeated colour channels are linked. Verify every channel and the exact mode against the fixture manual before using physical output.
-          <div>QLC+ channel order: {draftTemplate.channelNames?.map((name, offset) => `${offset}: ${name}`).join('; ')}</div></div>}
+          <div>QLC+ channels: {(draftTemplate.reviewChannels?.map((channel) => channel.name) ?? draftTemplate.channelNames)?.map((name, index) => `${profileDraft.channels[index]?.offset ?? index}: ${name}`).join('; ')}</div></div>}
         {profileDraft.channels.some((channel) => channel.kind === 'pilot150-shutter') && <div className="template-warning"><strong>PR Lighting Pilot 150 PR-2150 only:</strong> set setup option 6 OFF (8-bit) and disable standalone options. Reserve all 8 addresses: CH1–3 fixed 0 in the exact template are controlled by mood wheels, CH4 Pilot 150 shutter, CH5 pan, CH6 tilt, CH7/8 fixed 0. Edited profiles that no longer match the exact template do not gain wheel controls. No 16-bit pan/tilt. Shutter intensity is 0 for off and 22–110 for positive levels. Never map CH4 as ordinary white or dimmer: 136–247 strobes. Confirm the exact model and <a href="https://ia801809.us.archive.org/3/items/manualzilla-id-5946171/5946171.pdf" target="_blank" rel="noreferrer">manufacturer manual</a>; variants may differ. Disable output while editing, check movement limits and clearances, and commission in simulation before physical output.</div>}
         <div className="form-grid two">
           {input('Profile name', profileDraft.name, (name) => setProfileDraft({ ...profileDraft, name }))}

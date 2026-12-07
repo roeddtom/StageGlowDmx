@@ -210,10 +210,13 @@ fixed channels at their no-effect values.
 On **Fixtures**, choose **Choose template** to search and filter the template
 library by category and manufacturer. Selecting a template opens its profile
 editor for review. The QLC+ catalogue includes modes that cannot yet be
-converted automatically; these explain why they are unavailable. StageGlow
-only offers an imported mode when all its channels have supported, unambiguous
-QLC+ presets. Other modes need manual mapping or capabilities StageGlow does
-not support; a custom profile can be used where appropriate. Imported modes
+converted automatically; these explain why they are unavailable. Custom QLC+
+definitions can be reviewed and manually mapped: confirm every channel's
+offset and function, and explicitly enter safe and blackout values for fixed
+channels. If no mode is defined, the initial order is only a guess based on
+the definition list and must be checked against the fixture manual. Modes
+without supported lighting controls or with unsupported channel combinations
+cannot be used until StageGlow supports them. Imported modes
 are unverified, and repeated colour channels are linked, not independently
 controlled. Always check the exact mode and safe values against the manual
 and test before use. To build

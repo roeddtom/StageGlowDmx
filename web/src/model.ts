@@ -180,6 +180,24 @@ export type FixtureTemplate = {
   source?: string
   channelNames?: string[]
   unavailableReason?: string
+  orderUnconfirmed?: boolean
+  reviewChannels?: TemplateReviewChannel[]
+}
+
+export type TemplateReviewChannel = {
+  name: string
+  preset: string
+  group: string
+  suggestedKind: ChannelKind | null
+  capabilities: { min: string; max: string; description: string }[]
+}
+
+export type ReviewedChannel = {
+  offset: string
+  kind: ChannelKind | ''
+  value: string
+  blackoutValue: string
+  confirmed: boolean
 }
 
 export const templates: FixtureTemplate[] = [
@@ -199,10 +217,32 @@ export const templates: FixtureTemplate[] = [
 export function filterTemplates(items: FixtureTemplate[], search: string, category: string, manufacturer: string): FixtureTemplate[] {
   const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean)
   return items.filter((item) => {
-    const count = item.channelNames?.length ?? item.kinds.length
+    const count = item.reviewChannels?.length ?? item.channelNames?.length ?? item.kinds.length
     const text = `${item.name} ${item.manufacturer} ${item.category} ${item.model ?? ''} ${item.mode ?? ''} ${item.source ?? ''} ${count}ch`.toLowerCase()
     return (!category || item.category === category) && (!manufacturer || item.manufacturer === manufacturer) && words.every((word) => text.includes(word))
   })
+}
+
+export function profileFromReviewedTemplate(template: FixtureTemplate, review: ReviewedChannel[]): Profile {
+  if (!template.reviewChannels || review.length !== template.reviewChannels.length || !review.length) {
+    throw new Error('This template cannot be reviewed as a profile.')
+  }
+  const byte = (value: string) => /^(0|[1-9]\d*)$/.test(value) && Number(value) <= 255
+  const channels = review.map((row) => {
+    if (!row.confirmed || !row.kind || !/^(0|[1-9]\d*)$/.test(row.offset)) {
+      throw new Error('Choose and confirm the offset and function for every channel.')
+    }
+    if (row.kind === 'fixed' && (!byte(row.value) || !byte(row.blackoutValue))) {
+      throw new Error('Enter both a safe value and a blackout value (0-255) for every fixed channel.')
+    }
+    return row.kind === 'fixed'
+      ? { offset: Number(row.offset), kind: row.kind, value: Number(row.value), blackoutValue: Number(row.blackoutValue) }
+      : { offset: Number(row.offset), kind: row.kind }
+  })
+  const profile: Profile = { id: makeId(), name: `${template.name} fixture`, footprint: channels.length, channels, whiteMix: 1, amberMix: 1 }
+  const errors = validateConfig({ ...emptyConfig(), profiles: [profile] })
+  if (errors.length) throw new Error(errors[0])
+  return profile
 }
 
 export function profileFromTemplate(template: FixtureTemplate): Profile {

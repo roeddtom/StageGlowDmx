@@ -89,6 +89,13 @@ h1, h2, h3, p { margin-top: 0; }
 .template-unavailable { color: var(--amber); font-size: 12px; line-height: 1.4; }
 .template-available { display: flex; gap: 8px; align-items: center; margin-top: 15px; color: var(--muted); font-size: 12px; }
 .template-pagination { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 16px; color: var(--muted); font-size: 12px; }
+.review-channel-list { display: grid; gap: 10px; margin: 15px 0; }
+.review-channel { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: #1b2120; }
+.review-channel h3 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.review-channel > p { margin: 5px 0 10px; }
+.review-channel details { margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.review-channel li { margin: 4px 0; overflow-wrap: anywhere; }
+.review-confirm { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--muted); font-size: 12px; }
 .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .profile-card { min-width: 0; padding: 15px; border: 1px solid #343d3b; border-radius: 9px; background: #1b2120; }
 .card-title-row, .editor-title, .loadout-name { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

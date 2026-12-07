@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import qlcFixtures from './qlc-fixtures.json' with { type: 'json' }
-import { defaultPilotWheels, emptyConfig, filterTemplates, hasPilotWheels, makeTemplate, makeMovement, profileFromTemplate, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
+import { defaultPilotWheels, emptyConfig, filterTemplates, hasPilotWheels, makeTemplate, makeMovement, profileFromTemplate, profileFromReviewedTemplate, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
 
 describe('template picker', () => {
   it('filters by search, category and manufacturer', () => {
@@ -27,6 +27,33 @@ describe('template picker', () => {
       assert.deepEqual(validateConfig({ ...emptyConfig(), profiles: [profileFromTemplate(template)] }), [], template.name)
       assert.equal(template.kinds.length, template.channelNames.length, template.name)
     }
+  })
+  it('requires explicit review and safe/blackout values for manual mappings', () => {
+    const template = qlcFixtures.find(t => t.source === 'Custom' && t.name === 'Algam Slimpar 1210 (8 channel)')
+    assert.ok(template.reviewChannels)
+    const rows = template.reviewChannels.map((channel, index) => ({
+      offset: String(index), kind: channel.suggestedKind ?? 'fixed', value: '0', blackoutValue: '0', confirmed: true,
+    }))
+    const profile = profileFromReviewedTemplate(template, rows)
+    assert.deepEqual(profile.channels.map(c => c.kind), ['dimmer', 'red', 'green', 'blue', 'white', 'fixed', 'fixed', 'fixed'])
+    assert.equal(profile.channels[5].blackoutValue, 0)
+    for (const change of [
+      r => { r[0].confirmed = false },
+      r => { r[5].kind = '' },
+      r => { r[5].value = '' },
+      r => { r[5].blackoutValue = '' },
+      r => { r[5].blackoutValue = '256' },
+      r => { r[5].offset = r[4].offset },
+    ]) {
+      const invalid = structuredClone(rows)
+      change(invalid)
+      assert.throws(() => profileFromReviewedTemplate(template, invalid))
+    }
+  })
+  it('keeps unordered definitions reviewable without assuming a mode', () => {
+    const template = qlcFixtures.find(t => t.source === 'Custom' && t.name === 'Lucky Bastards RGBA')
+    assert.equal(template.orderUnconfirmed, true)
+    assert.deepEqual(template.reviewChannels.map(c => c.name), ['Red', 'Green', 'Blue', 'Amber'])
   })
 })
 

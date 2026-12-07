@@ -30,6 +30,20 @@ def text(element, name):
     return next(((child.text or "").strip() for child in children(element, name)), "")
 
 
+def review_channel(channel):
+    preset = channel.get("Preset", "")
+    return {
+        "name": channel.get("Name", ""),
+        "preset": preset,
+        "group": text(channel, "Group"),
+        "suggestedKind": PRESETS.get(preset) if not children(channel, "Capability") else None,
+        "capabilities": [
+            {"min": cap.get("Min", ""), "max": cap.get("Max", ""), "description": (cap.text or "").strip()}
+            for cap in children(channel, "Capability")
+        ],
+    }
+
+
 def convert(path, source):
     root = ET.parse(path).getroot()
     if local_name(root) != "FixtureDefinition":
@@ -97,6 +111,20 @@ def convert(path, source):
                     entry["kinds"] = kinds
         if reason:
             entry["unavailableReason"] = reason
+            if source == "Custom" and category in LIGHT_TYPES:
+                if mode is None:
+                    candidates = children(root, "Channel")
+                    entry["orderUnconfirmed"] = True
+                else:
+                    candidates = []
+                    for ref in ordered:
+                        definition = definitions.get((ref.text or "").strip(), [])
+                        if len(definition) != 1:
+                            candidates = []
+                            break
+                        candidates.append(definition[0])
+                if 1 <= len(candidates) <= 512:
+                    entry["reviewChannels"] = [review_channel(channel) for channel in candidates]
         result.append(entry)
     return result
 
@@ -119,7 +147,9 @@ def main():
     with io.open(args.output, "w", encoding="utf-8", newline="\n") as output:
         output.write(json.dumps(entries, ensure_ascii=False, separators=(",", ":")) + "\n")
     available = sum(not entry.get("unavailableReason") for entry in entries)
-    print("Imported {} modes/definitions; {} can start a profile, {} require additional support.".format(len(entries), available, len(entries) - available))
+    reviewable = sum(bool(entry.get("reviewChannels")) for entry in entries)
+    print("Imported {} modes/definitions; {} can start a profile, {} need manual review, {} remain unavailable.".format(
+        len(entries), available, reviewable, len(entries) - available - reviewable))
 
 
 if __name__ == "__main__":

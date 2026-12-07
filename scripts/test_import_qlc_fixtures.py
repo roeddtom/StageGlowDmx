@@ -47,6 +47,25 @@ class FixtureImportTests(unittest.TestCase):
             xml = '<FixtureDefinition><Type>Dimmer</Type><Channel Name="Dimmer" Preset="IntensityDimmer"/>{}</FixtureDefinition>'.format(mode)
             self.assertIn("unavailableReason", self.convert_xml(xml)[0])
 
+    def test_custom_review_keeps_capabilities_and_does_not_guess_fixed_values(self):
+        xml = """<FixtureDefinition><Type>Color Changer</Type>
+          <Channel Name="Strobe"><Group>Shutter</Group><Capability Min="0" Max="9">Off</Capability></Channel>
+          <Mode Name="1ch"><Channel Number="0">Strobe</Channel></Mode></FixtureDefinition>"""
+        result = self.convert_xml(xml)[0]
+        self.assertIn("unavailableReason", result)
+        channel = result["reviewChannels"][0]
+        self.assertIsNone(channel["suggestedKind"])
+        self.assertEqual(channel["group"], "Shutter")
+        self.assertEqual(channel["capabilities"], [{"min": "0", "max": "9", "description": "Off"}])
+
+    def test_missing_mode_provides_unconfirmed_definition_order(self):
+        xml = """<FixtureDefinition><Type>Color Changer</Type>
+          <Channel Name="Red" Preset="IntensityRed"/><Channel Name="Green" Preset="IntensityGreen"/>
+          <Channel Name="Blue" Preset="IntensityBlue"/></FixtureDefinition>"""
+        result = self.convert_xml(xml)[0]
+        self.assertTrue(result["orderUnconfirmed"])
+        self.assertEqual([c["name"] for c in result["reviewChannels"]], ["Red", "Green", "Blue"])
+
 
 if __name__ == "__main__":
     unittest.main()

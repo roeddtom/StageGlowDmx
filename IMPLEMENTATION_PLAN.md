@@ -453,12 +453,17 @@ for each commit.
 1. Moving heads: extend profiles with 8/16-bit pan/tilt, calibrated limits,
    patterns and bounded random movement. Add fixture-specific beam/shutter
    handling and commissioning before enabling motion on a live rig.
-2. Microphone tempo follow-ups (browser detection is implemented): evaluate a Pi-connected USB audio input if needed.
-   Remote browser microphone capture normally requires HTTPS and permission;
-   plain HTTP LAN deployment cannot assume it will work. Local HTTPS flags are
-   implemented; Pi-side capture remains optional. Retain confidence gating,
-   smoothing, manual override and free-run fallback; never map audio transients
-   directly to flashes.
+2. Pi-side microphone tempo: after acquiring a USB microphone, add audio capture
+   and tempo detection on the Pi so a remote browser does not need microphone
+   permission or HTTPS for tempo detection. The Pi 2's 3.5 mm socket is output
+   only; a compatible USB microphone or USB audio input is required. Adapt the
+   existing detector and retain Show's mic toggle, kick/snare/full-band focus,
+   signal and beat indicators, and tap-tempo override. Keep confidence gating,
+   smoothing, and last-tempo fallback on silence or capture failure; never map
+   audio transients directly to flashes. Define capture lifecycle and shared
+   control behavior for multiple browsers, and test Pi 2 performance, device
+   permissions, microphone disconnects, and live-band accuracy with the actual
+   hardware. HTTPS may still be needed for PWA installation.
 3. Bluetooth MIDI: validate Android/browser support with the actual pedal.
    Web MIDI plus Bluetooth support is not universal; consider a native Android
    bridge or Pi-side MIDI input only if needed.
