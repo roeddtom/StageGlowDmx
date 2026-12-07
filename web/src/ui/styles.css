@@ -89,6 +89,11 @@ h1, h2, h3, p { margin-top: 0; }
 .template-unavailable { color: var(--amber); font-size: 12px; line-height: 1.4; }
 .template-available { display: flex; gap: 8px; align-items: center; margin-top: 15px; color: var(--muted); font-size: 12px; }
 .template-pagination { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 16px; color: var(--muted); font-size: 12px; }
+.show-name-form, .mood-filters, .mood-organization { margin: 14px 0; }
+.show-tag-filter { max-width: 360px; margin-top: 14px; }
+.mood-organization { display: grid; gap: 12px; }
+.mood-organization fieldset { border: 1px solid var(--border); border-radius: 8px; }
+.mood-organization legend { color: var(--muted); font-size: 12px; }
 .review-channel-list { display: grid; gap: 10px; margin: 15px 0; }
 .review-channel { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: #1b2120; }
 .review-channel h3 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }

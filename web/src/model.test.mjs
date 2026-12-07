@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import qlcFixtures from './qlc-fixtures.json' with { type: 'json' }
-import { defaultPilotWheels, emptyConfig, filterTemplates, hasPilotWheels, makeTemplate, makeMovement, profileFromTemplate, profileFromReviewedTemplate, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
+import { defaultPilotWheels, emptyConfig, filterTemplates, hasPilotWheels, makeTemplate, makeMovement, moodMatchesLoadout, profileFromTemplate, profileFromReviewedTemplate, templates, makeMood, makeEffect, randomBrightColor, removeMood, tapBPM, validateConfig } from './model.ts'
 
 describe('template picker', () => {
   it('filters by search, category and manufacturer', () => {
@@ -67,6 +67,37 @@ function patchedRig() {
 }
 
 describe('configuration validation', () => {
+  it('validates named shows and shared mood metadata without changing legacy layouts', () => {
+    const config = patchedRig()
+    const mood = makeMood(config.groups)
+    mood.tags = ['Sunday', 'Concert']
+    mood.loadoutIds = ['gig']
+    config.moods = [mood]
+    config.show.slots[0] = mood.id
+    config.savedShows = [{ id: 'youth', name: 'Youth', loadoutId: 'gig', slots: [mood.id, '', '', '', '', '', '', ''], pauseMoodId: mood.id }]
+    assert.deepEqual(validateConfig(config), [])
+    assert.equal(moodMatchesLoadout(mood, 'gig'), true)
+    assert.equal(moodMatchesLoadout(mood, 'other'), false)
+    assert.equal(moodMatchesLoadout({ ...mood, loadoutIds: [] }, 'other'), true)
+    for (const edit of [
+      c => { c.savedShows[0].id = c.show.id },
+      c => { c.savedShows[0].loadoutId = 'missing' },
+      c => { c.savedShows[0].slots[0] = 'missing' },
+      c => { c.moods[0].tags = ['Sunday', ' sunday '] },
+      c => { c.moods[0].loadoutIds = ['missing'] },
+      c => { c.moods[0].loadoutIds = ['gig', 'gig'] },
+    ]) {
+      const bad = structuredClone(config)
+      edit(bad)
+      assert.ok(validateConfig(bad).length > 0)
+    }
+    const removed = removeMood(config, mood.id)
+    assert.equal(removed.show.slots[0], '')
+    assert.equal(removed.savedShows[0].slots[0], '')
+    assert.equal(removed.savedShows[0].pauseMoodId, '')
+    assert.equal(config.savedShows[0].slots[0], mood.id)
+    assert.deepEqual(validateConfig(removed), [])
+  })
   it('recognizes only exact safe Pilot maps and validates wheel settings', () => {
     const config = patchedRig()
     const template = templates.find(item => item.name.startsWith('PR Lighting Pilot 150'))

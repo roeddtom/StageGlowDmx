@@ -114,7 +114,7 @@ func (e *Engine) Configure(c config.Config) {
 	}
 	e.cfg = c.Copy()
 	nextMood, nextBase := e.mood(e.atmosphere.active), e.mood(e.base.active)
-	if patchChanged || !reflect.DeepEqual(oldEffect, e.mood(e.effect.active)) {
+	if patchChanged || !sameMoodBehavior(oldEffect, e.mood(e.effect.active)) {
 		e.effect = effectLayer{}
 	}
 	if patchChanged {
@@ -128,7 +128,7 @@ func (e *Engine) Configure(c config.Config) {
 			e.blackout = true
 		}
 		e.atmosphere = moodLayer{}
-	} else if !reflect.DeepEqual(oldMood, nextMood) {
+	} else if !sameMoodBehavior(oldMood, nextMood) {
 		e.atmosphere.start = e.beats
 		e.atmosphere.fadeFrom, e.atmosphere.fadeAt, e.atmosphere.fadeFor = beforeAtmosphere, now, nextMood.CrossfadeSeconds
 		e.atmosphere = withMovement(e.atmosphere, now, nextMood, e.beats, e.positions)
@@ -138,9 +138,19 @@ func (e *Engine) Configure(c config.Config) {
 			e.blackout = true
 			e.base = moodLayer{}
 		}
-	} else if !reflect.DeepEqual(oldBase, nextBase) {
+	} else if !sameMoodBehavior(oldBase, nextBase) {
 		e.base.fadeFrom, e.base.fadeAt, e.base.fadeFor = beforeBase, now, nextBase.CrossfadeSeconds
 	}
+}
+
+func sameMoodBehavior(a, b *config.Mood) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	left, right := *a, *b
+	left.Tags, right.Tags = nil, nil
+	left.LoadoutIDs, right.LoadoutIDs = nil, nil
+	return reflect.DeepEqual(left, right)
 }
 
 // Select updates the matching layer without releasing blackout or restarting the other.

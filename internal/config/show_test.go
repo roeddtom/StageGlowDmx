@@ -13,6 +13,7 @@ func TestShowLayoutValidationAndCompatibility(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
+
 	copy := c.Copy()
 	copy.Show.Slots[0] = ""
 	if c.Show.Slots[0] != "pause" {
@@ -52,6 +53,12 @@ func TestShowLayoutValidationAndCompatibility(t *testing.T) {
 		if _, err := Decode(strings.NewReader(string(data))); err == nil {
 			t.Fatal("invalid show layout accepted", show)
 		}
+	}
+	document["show"] = json.RawMessage(`{"slots":["pause","","","","","","",""],"pauseMoodId":"pause"}`)
+	data, _ = json.Marshal(document)
+	legacy, err = Decode(strings.NewReader(string(data)))
+	if err != nil || legacy.Show.ID != "default" || legacy.Show.Name != "Default show" || legacy.Show.Slots[0] != "pause" {
+		t.Fatal("legacy show must retain its assignments", legacy.Show, err)
 	}
 	for _, count := range []int{7, 8, 10, 12, 13, 16, 24, 25} {
 		c.Show.Slots = make([]string, count)

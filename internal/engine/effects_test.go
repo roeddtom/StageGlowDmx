@@ -18,6 +18,31 @@ func effectRig() config.Config {
 	return c
 }
 
+func TestOrganizationChangesPreserveRunningMoodAndEffect(t *testing.T) {
+	c := effectRig()
+	e, now := testEngine(t, c)
+	control, controlNow := testEngine(t, c)
+	if err := e.TriggerEffect("fx"); err != nil {
+		t.Fatal(err)
+	}
+	if err := control.TriggerEffect("fx"); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(500 * time.Millisecond)
+	*controlNow = *now
+	c.Moods[0].Tags = []string{"Sunday"}
+	c.Moods[0].LoadoutIDs = []string{"rig"}
+	c.Moods[3].Tags = []string{"Youth"}
+	c.Show.Name = "Sunday"
+	c.SavedShows = []config.Show{{ID: "other", Name: "Other", Slots: make([]string, 8)}}
+	e.Configure(c)
+	*now = now.Add(250 * time.Millisecond)
+	*controlNow = *now
+	if got, want := e.State(), control.State(); got.DMX != want.DMX || got.ActiveEffectID != "fx" || got.ActiveMoodID != want.ActiveMoodID {
+		t.Fatal("organization changes interrupted lighting", got, want)
+	}
+}
+
 func TestTimedEffectOverlayRestoresRunningLayers(t *testing.T) {
 	c := effectRig()
 	e, now := testEngine(t, c)

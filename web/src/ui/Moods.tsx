@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { defaultPilotWheels, hasMovement, hasPilotWheels, makeEffect, makeId, makeMood, makeMoodGroup, makeMovement, maxHueVariance, randomBrightColor, removeMood, tapBPM, validateConfig, type Config, type Mood, type MoodGroup, type PilotWheels, type RuntimeState } from '../model'
+import { defaultPilotWheels, hasMovement, hasPilotWheels, makeEffect, makeId, makeMood, makeMoodGroup, makeMovement, maxHueVariance, moodMatchesLoadout, randomBrightColor, removeMood, tapBPM, validateConfig, type Config, type Mood, type MoodGroup, type PilotWheels, type RuntimeState } from '../model'
 import { MoodSlider } from './MoodSlider'
 import { Heading, Help, Panel } from './Panel'
 import { EffectButton } from './EffectButton'
@@ -30,8 +30,18 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
   const [error, setError] = useState('')
   const [tempoInput, setTempoInput] = useState(String(config.bpm))
   const [tempoDirty, setTempoDirty] = useState(false)
+  const [tagsInput, setTagsInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [tagFilter, setTagFilter] = useState('')
+  const [loadoutFilter, setLoadoutFilter] = useState('')
   const taps = useRef<number[]>([])
   const moods = config.moods ?? []
+  const tags = [...new Set(moods.flatMap((mood) => mood.tags ?? []))].sort((a, b) => a.localeCompare(b))
+  const filteredMoods = moods.filter((mood) => {
+    const query = search.trim().toLowerCase()
+    return (!query || `${mood.name} ${(mood.tags ?? []).join(' ')}`.toLowerCase().includes(query)) &&
+      (!tagFilter || mood.tags?.includes(tagFilter)) && (!loadoutFilter || moodMatchesLoadout(mood, loadoutFilter))
+  })
   const active = moods.find((mood) => mood.id === runtime?.activeMoodId)
   const activeBase = moods.find((mood) => mood.id === runtime?.activeBaseMoodId)
   const baseDraft = draft?.type === 'base'
@@ -46,16 +56,21 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
   useEffect(() => {
     if (!tempoDirty) setTempoInput(String(config.bpm))
   }, [config.bpm, tempoDirty])
+  useEffect(() => { setTagsInput((draft?.tags ?? []).join(', ')) }, [draft?.id])
   const apply = () => {
     if (!draft) return
+    const tags = tagsInput.split(',').map((tag) => tag.trim()).filter(Boolean)
+    const edited = { ...draft, tags }
     const next = {
       ...config,
-      moods: moods.some((mood) => mood.id === draft.id)
-        ? moods.map((mood) => mood.id === draft.id ? draft : mood) : [...moods, draft],
+      moods: moods.some((mood) => mood.id === edited.id)
+        ? moods.map((mood) => mood.id === edited.id ? edited : mood) : [...moods, edited],
     }
-    if ((draft.type === 'base' || draft.type === 'effect') && next.show?.pauseMoodId === draft.id) {
-      if (!window.confirm('This mood is assigned to Pause. Changing its type will clear the Pause assignment. Continue?')) return
-      next.show = { ...next.show, pauseMoodId: '' }
+    if ((edited.type === 'base' || edited.type === 'effect') &&
+      (next.show?.pauseMoodId === edited.id || next.savedShows?.some((show) => show.pauseMoodId === edited.id))) {
+      if (!window.confirm('This mood is assigned to Pause in one or more shows. Changing its type will clear those Pause assignments. Continue?')) return
+      if (next.show?.pauseMoodId === edited.id) next.show = { ...next.show, pauseMoodId: '' }
+      if (next.savedShows) next.savedShows = next.savedShows.map((show) => show.pauseMoodId === edited.id ? { ...show, pauseMoodId: '' } : show)
     }
     const errors = validateConfig(next)
     if (errors.length) { setError(errors[0]); return }
@@ -87,11 +102,18 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
 
     <Panel id="moods-list" kicker="SAVED BEHAVIORS" title="Your moods" summary={`${moods.length} mood${moods.length === 1 ? '' : 's'}`}
       help="Choose one static Base and one Atmosphere. One temporary Effect can override selected groups, then return to the still-running moods underneath. Effects never release blackout. Held effects stop after 30 seconds if a release is lost.">
+      <div className="form-grid three mood-filters">
+        <label className="field">Search moods<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or tag" /></label>
+        <label className="field">Tag<select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}><option value="">All tags</option>{tags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}</select></label>
+        <label className="field">Loadout<select value={loadoutFilter} onChange={(event) => setLoadoutFilter(event.target.value)}><option value="">All loadouts</option>{config.loadouts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      </div>
       <div className="profile-grid">
         {moods.length === 0 && <p className="empty-state">No moods yet. Create a starter mood after defining fixture groups.</p>}
-        {moods.map((mood) => <article className={`profile-card ${active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id ? 'selected-mood' : ''}`} key={mood.id}>
+        {moods.length > 0 && filteredMoods.length === 0 && <p className="empty-state">No moods match these filters.</p>}
+        {filteredMoods.map((mood) => <article className={`profile-card ${active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id ? 'selected-mood' : ''}`} key={mood.id}>
           <div className="card-title-row"><h3>{mood.name}</h3><span className="profile-tag">{mood.type === 'base' ? 'BASE' : mood.type === 'effect' ? 'EFFECT' : 'ATMOSPHERE'}{active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id ? ' / SELECTED' : ''}</span></div>
           <p className="subtle">{mood.type === 'effect' ? `${mood.effect?.pattern} / ${mood.effect?.activation}` : mood.type === 'base' ? 'Static lighting' : `Every ${mood.beatsPerChange} beats`} | {mood.crossfadeSeconds}s {mood.type === 'effect' ? 'release' : 'crossfade'} | {mood.groups.length} groups</p>
+          {(mood.tags?.length || mood.loadoutIds?.length) ? <p className="subtle">{mood.tags?.join(', ')}{mood.tags?.length && mood.loadoutIds?.length ? ' | ' : ''}{mood.loadoutIds?.map((id) => config.loadouts.find((item) => item.id === id)?.name).filter(Boolean).join(', ')}</p> : null}
           <div className="palette-swatches" aria-label={`${mood.name} palette`}>{mood.groups.flatMap((group) => group.palette.map((color, i) => <span key={`${group.groupId}-${i}`} style={{ backgroundColor: color }} title={color} />))}</div>
           <div className="button-row">
             {mood.type === 'effect'
@@ -101,7 +123,7 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
             {mood.type === 'effect' && <button className="text-button" onClick={() => { setDraft(structuredClone(mood)); setError('') }} aria-label={`Preview ${mood.name}`}>Preview</button>}
             <button className="text-button" onClick={() => { setDraft({ ...structuredClone(mood), id: makeId(), name: `${mood.name} copy` }); setError('') }} aria-label={`Duplicate ${mood.name}`}>Duplicate</button>
             <button className="text-button danger-text" onClick={() => {
-              if (!window.confirm(`Delete mood "${mood.name}"? This clears its Show and Pause assignments. Deleting a selected Base or Atmosphere blacks out the generated output.`)) return
+              if (!window.confirm(`Delete mood "${mood.name}"? This clears its assignments in all shows. Deleting a selected Base or Atmosphere blacks out the generated output.`)) return
               onUpdate(removeMood(config, mood.id))
               if (draft?.id === mood.id) setDraft(null)
             }} aria-label={`Delete mood ${mood.name}`}>Delete</button>
@@ -112,6 +134,15 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
 
     {draft && <section className="panel mood-editor">
       <div className="editor-title"><div><div className="section-kicker">MOOD EDITOR</div><h2>{draft.name || 'Untitled mood'}</h2></div><button className="text-button" onClick={() => setDraft(null)}>Cancel mood edits</button></div>
+      <div className="mood-organization">
+        <label className="field">Tags (comma separated)<input value={tagsInput} onChange={(event) => setTagsInput(event.target.value)} placeholder="e.g. Sunday, youth, concert" /></label>
+        <fieldset><legend>Relevant loadouts</legend><p className="subtle">Select any number. None means this mood is available for all loadouts; associations are organizational, not playback restrictions.</p>
+          {config.loadouts.map((item) => <label className="check-label" key={item.id}><input type="checkbox" checked={(draft.loadoutIds ?? []).includes(item.id)} onChange={(event) => setDraft({
+            ...draft, loadoutIds: event.target.checked ? [...(draft.loadoutIds ?? []), item.id] : (draft.loadoutIds ?? []).filter((id) => id !== item.id),
+          })} /> {item.name}</label>)}
+          {config.loadouts.length === 0 && <p className="subtle">Create loadouts on Fixtures to associate them here.</p>}
+        </fieldset>
+      </div>
       <div className="form-grid two">
         <label className="field">Mood name<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
         <label className="field">Mood type<select value={draft.type ?? 'atmosphere'} onChange={(event) => {

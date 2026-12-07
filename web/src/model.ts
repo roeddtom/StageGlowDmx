@@ -50,6 +50,8 @@ export type Mood = {
   id: string
   name: string
   type?: 'atmosphere' | 'base' | 'effect'
+  tags?: string[]
+  loadoutIds?: string[]
   effect?: {
     pattern: 'swell' | 'accent' | 'solo' | 'pulse'
     activation: 'timed' | 'hold' | 'toggle'
@@ -93,17 +95,25 @@ export type Config = {
   moods: Mood[]
   output: { mode: 'simulation' | 'enttec' | 'eurolite-mk2' | 'artnet'; serialPort: string }
   show: ShowLayout
+  savedShows?: ShowLayout[]
 }
 
-export type ShowLayout = { slots: string[]; pauseMoodId: string }
+export type ShowLayout = { id?: string; name?: string; loadoutId?: string; slots: string[]; pauseMoodId: string }
 export const maxShowSlots = 24
-export const emptyShow = (): ShowLayout => ({ slots: Array<string>(8).fill(''), pauseMoodId: '' })
+export const emptyShow = (): ShowLayout => ({ id: 'default', name: 'Default show', slots: Array<string>(8).fill(''), pauseMoodId: '' })
+
+export function moodMatchesLoadout(mood: Mood, loadoutId: string): boolean {
+  return !mood.loadoutIds?.length || mood.loadoutIds.includes(loadoutId)
+}
 
 export function removeMood(config: Config, moodId: string): Config {
-  const show = config.show ?? emptyShow()
+  const clean = (show: ShowLayout): ShowLayout => ({
+    ...show, slots: show.slots.map((id) => id === moodId ? '' : id), pauseMoodId: show.pauseMoodId === moodId ? '' : show.pauseMoodId,
+  })
   return {
     ...config, moods: config.moods.filter((mood) => mood.id !== moodId),
-    show: { slots: show.slots.map((id) => id === moodId ? '' : id), pauseMoodId: show.pauseMoodId === moodId ? '' : show.pauseMoodId },
+    show: clean(config.show ?? emptyShow()),
+    ...(config.savedShows ? { savedShows: config.savedShows.map(clean) } : {}),
   }
 }
 
@@ -339,7 +349,7 @@ export function validateConfig(input: unknown): string[] {
     for (const key of Object.keys(value)) if (![...required, ...optional].includes(key)) errors.push(`${label} contains unsupported field "${key}".`)
     return true
   }
-  checkShape(input, 'Configuration', ['schemaVersion', 'profiles', 'groups', 'loadouts', 'activeLoadoutId', 'artNet', 'bpm'], ['moods', 'output', 'show'])
+  checkShape(input, 'Configuration', ['schemaVersion', 'profiles', 'groups', 'loadouts', 'activeLoadoutId', 'artNet', 'bpm'], ['moods', 'output', 'show', 'savedShows'])
   const config = input as Partial<Config>
   if (config.schemaVersion !== 1) errors.push('Only configuration schema version 1 is supported.')
   if (!Array.isArray(config.profiles) || !Array.isArray(config.groups) || !Array.isArray(config.loadouts)) {
@@ -487,8 +497,12 @@ export function validateConfig(input: unknown): string[] {
   if (Array.isArray(config.moods)) {
     uniqueIds(config.moods.filter(isRecord) as Mood[], 'Mood')
     for (const rawMood of config.moods) {
-      if (!checkShape(rawMood, 'Mood', ['id', 'name', 'beatsPerChange', 'smoothness', 'crossfadeSeconds', 'groups'], ['type', 'hueVariance', 'effect'])) continue
+      if (!checkShape(rawMood, 'Mood', ['id', 'name', 'beatsPerChange', 'smoothness', 'crossfadeSeconds', 'groups'], ['type', 'hueVariance', 'effect', 'tags', 'loadoutIds'])) continue
       const mood = rawMood as Mood
+      if ('tags' in mood && (!Array.isArray(mood.tags) || mood.tags.some((tag) => !isText(tag)) ||
+        new Set(mood.tags.map((tag) => typeof tag === 'string' ? tag.trim().toLowerCase() : tag)).size !== mood.tags.length)) errors.push('Mood tags must be nonblank and unique.')
+      if ('loadoutIds' in mood && (!Array.isArray(mood.loadoutIds) || mood.loadoutIds.some((id) => !loadoutIds.has(id)) ||
+        new Set(mood.loadoutIds).size !== mood.loadoutIds.length)) errors.push('Mood loadouts must reference existing loadouts at most once.')
       if ('type' in mood && mood.type !== 'atmosphere' && mood.type !== 'base' && mood.type !== 'effect') errors.push('Mood type must be atmosphere, base or effect.')
       if (mood.type === 'effect') {
         if (checkShape(mood.effect, 'Effect settings', ['pattern', 'activation', 'durationBeats', 'overrideColour'])) {
@@ -550,8 +564,15 @@ export function validateConfig(input: unknown): string[] {
       }
     }
   }
-  if ('show' in input && checkShape(config.show, 'Show layout', ['slots', 'pauseMoodId'])) {
-    const show = config.show
+  const showIds = new Set<string>()
+  const validateShow = (rawShow: unknown, saved: boolean) => {
+    if (!checkShape(rawShow, 'Show layout', saved ? ['id', 'name', 'slots', 'pauseMoodId'] : ['slots', 'pauseMoodId'], ['id', 'name', 'loadoutId'])) return
+    const show = rawShow as ShowLayout
+    if (saved || show.id !== undefined || show.name !== undefined) {
+      if (!isText(show.id) || !isText(show.name) || showIds.has(show.id)) errors.push('Shows need unique IDs and names.')
+      else showIds.add(show.id)
+    }
+    if (show.loadoutId !== undefined && (typeof show.loadoutId !== 'string' || (show.loadoutId !== '' && !loadoutIds.has(show.loadoutId)))) errors.push('Show loadout must reference an existing loadout or be blank.')
     const moodIds = new Set(Array.isArray(config.moods) ? config.moods.filter(isRecord).map((mood) => mood.id) : [])
     if (!Array.isArray(show.slots) || show.slots.length < 8 || show.slots.length > maxShowSlots ||
       show.slots.some((id) => typeof id !== 'string' || (id !== '' && !moodIds.has(id)))) {
@@ -561,6 +582,11 @@ export function validateConfig(input: unknown): string[] {
       errors.push('Pause must reference an existing mood or be blank.')
     }
     if (Array.isArray(config.moods) && config.moods.some((mood) => isRecord(mood) && mood.id === show.pauseMoodId && (mood.type === 'base' || mood.type === 'effect'))) errors.push('Pause must use an atmosphere mood.')
+  }
+  if ('show' in input) validateShow(config.show, false)
+  if ('savedShows' in input) {
+    if (!Array.isArray(config.savedShows)) errors.push('Saved shows must be an array.')
+    else config.savedShows.forEach((show) => validateShow(show, true))
   }
   return [...new Set(errors)]
 }

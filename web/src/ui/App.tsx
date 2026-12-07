@@ -91,7 +91,7 @@ export function App() {
       serverBaselineRef.current = loaded
       savedVersionRef.current = versionRef.current
       setConfig(loaded)
-      setPerforming((loaded.moods ?? []).length > 0)
+      setPerforming((loaded.moods ?? []).length > 0 && (!loaded.show?.loadoutId || loaded.show.loadoutId === loaded.activeLoadoutId))
       setRuntime(state)
       setBackendConnected(true)
     }).catch((error: unknown) => {
@@ -429,10 +429,16 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
     setSelectedLoadout(copy.id)
   }
   const deleteLoadout = () => {
-    if (!currentLoadout || !window.confirm(`Delete loadout "${currentLoadout.name}"?`)) return
+    if (!currentLoadout || !window.confirm(`Delete loadout "${currentLoadout.name}"? Its show and mood associations will be removed. Moods with no remaining association become available to all loadouts.`)) return
     const remaining = config.loadouts.filter((loadout) => loadout.id !== currentLoadout.id)
     const nextActive = remaining[0]?.id ?? ''
-    update({ loadouts: remaining, activeLoadoutId: nextActive })
+    const removeAssociation = (show: Config['show']) => show.loadoutId === currentLoadout.id ? { ...show, loadoutId: undefined } : show
+    update({
+      loadouts: remaining, activeLoadoutId: nextActive,
+      moods: config.moods.map((mood) => ({ ...mood, ...(mood.loadoutIds ? { loadoutIds: mood.loadoutIds.filter((id) => id !== currentLoadout.id) } : {}) })),
+      show: removeAssociation(config.show),
+      ...(config.savedShows ? { savedShows: config.savedShows.map(removeAssociation) } : {}),
+    })
     setSelectedLoadout(nextActive)
     setFixtureDraft(null)
   }

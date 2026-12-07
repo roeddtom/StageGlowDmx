@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { emptyShow, makeMood, maxShowSlots, tapBPM, type Config, type RuntimeState } from '../model'
+import { emptyShow, makeId, makeMood, maxShowSlots, moodMatchesLoadout, tapBPM, type Config, type RuntimeState, type ShowLayout } from '../model'
 import type { SimulationCommand } from './Moods'
 import { MicrophoneTempo } from './MicrophoneTempo'
 import { Heading, Help, Panel } from './Panel'
@@ -41,12 +41,47 @@ function MasterDimmer({ value, available, busy, onCommand }: {
 }
 
 export function ShowSetup({ config, ready, onUpdate, onEnter }: Pick<Props, 'config' | 'ready' | 'onUpdate'> & { onEnter: () => void }) {
-  const layout = config.show ?? emptyShow()
+  const layout = { ...emptyShow(), ...(config.show ?? {}) }
+  const savedShows = config.savedShows ?? []
   const moods = config.moods ?? []
-  const options = <><option value="">Unassigned</option>{moods.map((mood) => <option key={mood.id} value={mood.id}>{mood.type === 'base' ? '[BASE] ' : mood.type === 'effect' ? '[EFFECT] ' : ''}{mood.name}</option>)}</>
+  const [name, setName] = useState(layout.name ?? '')
+  const [tag, setTag] = useState('')
+  useEffect(() => { setName(layout.name ?? '') }, [layout.id, layout.name])
+  const tags = [...new Set(moods.flatMap((mood) => mood.tags ?? []))].sort((a, b) => a.localeCompare(b))
+  const showLoadout = layout.loadoutId || config.activeLoadoutId
+  const mismatch = Boolean(layout.loadoutId && layout.loadoutId !== config.activeLoadoutId)
+  const chooseShow = (show: ShowLayout) => onUpdate({
+    ...config, show, savedShows: [...savedShows.filter((item) => item.id !== show.id), layout],
+  })
+  const options = (selected: string, pause = false) => <><option value="">Unassigned</option>{moods
+    .filter((mood) => (!pause || (mood.type !== 'base' && mood.type !== 'effect')) &&
+      (mood.id === selected || (!tag || mood.tags?.includes(tag))))
+    .map((mood) => <option key={mood.id} value={mood.id}>{mood.type === 'base' ? '[BASE] ' : mood.type === 'effect' ? '[EFFECT] ' : ''}{mood.name}{!moodMatchesLoadout(mood, showLoadout) ? ' (other loadout)' : ''}</option>)}</>
   return <div>
     <Heading page kicker="PERFORMANCE LAYOUT" title="Show" help="Choose your mood buttons, then enter a screen-filling grid. Blackout, Pause and Tap Tempo always stay in the same bottom row."
-      action={<button className="button primary" disabled={!ready} onClick={onEnter}>Enter show mode</button>} />
+      action={<button className="button primary" disabled={!ready || mismatch} onClick={onEnter}>Enter show mode</button>} />
+    <Panel id="show-library" title="Shows" summary={layout.name || 'Default show'} help="Each show has its own buttons and Pause. Shows reuse the same moods. Switching shows does not change the active loadout or lighting.">
+      <div className="form-grid two">
+        <label className="field">Current show<select value={layout.id} onChange={(event) => {
+          const next = savedShows.find((item) => item.id === event.target.value)
+          if (next) chooseShow(next)
+        }}><option value={layout.id}>{layout.name}</option>{savedShows.map((show) => <option key={show.id} value={show.id}>{show.name}</option>)}</select></label>
+        <label className="field">Show loadout<select value={layout.loadoutId ?? ''} onChange={(event) => onUpdate({ ...config, show: { ...layout, loadoutId: event.target.value || undefined } })}>
+          <option value="">Any loadout</option>{config.loadouts.map((loadout) => <option key={loadout.id} value={loadout.id}>{loadout.name}</option>)}
+        </select></label>
+      </div>
+      <div className="inline-form show-name-form"><label className="field">Show name<input value={name} onChange={(event) => setName(event.target.value)} /></label>
+        <button className="button small" disabled={!name.trim() || name.trim() === layout.name} onClick={() => onUpdate({ ...config, show: { ...layout, name: name.trim() } })}>Rename</button></div>
+      <div className="button-row">
+        <button className="button small" onClick={() => chooseShow({ ...emptyShow(), id: makeId(), name: 'New show' })}>New show</button>
+        <button className="button small" onClick={() => chooseShow({ ...layout, id: makeId(), name: `${layout.name} copy`, slots: [...layout.slots] })}>Duplicate show</button>
+        <button className="button small danger-button" disabled={!savedShows.length} onClick={() => {
+          if (!window.confirm(`Delete show "${layout.name}"? Moods will not be deleted.`)) return
+          onUpdate({ ...config, show: savedShows[0], savedShows: savedShows.slice(1) })
+        }}>Delete show</button>
+      </div>
+      {mismatch && <p className="inline-error" role="alert">This show uses {config.loadouts.find((item) => item.id === layout.loadoutId)?.name ?? 'another loadout'}. Select that loadout on Fixtures before entering Show. Switching loadouts requires USB output to be disabled.</p>}
+    </Panel>
     <Panel id="show-buttons" title="Show buttons" summary={`${layout.slots.filter(Boolean).length} of ${layout.slots.length} assigned`}
       help="Assignments autosave and travel with backups. Unassigned buttons stay disabled. You can repeat a mood in more than one slot.">
       <div className="form-grid two">
@@ -55,8 +90,10 @@ export function ShowSetup({ config, ready, onUpdate, onEnter }: Pick<Props, 'con
           if (layout.slots.slice(count).some(Boolean) && !window.confirm('Remove assignments from the last show buttons? The moods themselves will not be deleted.')) return
           onUpdate({ ...config, show: { ...layout, slots: Array.from({ length: count }, (_, i) => layout.slots[i] ?? '') } })
         }}>{Array.from({ length: maxShowSlots - 7 }, (_, index) => index + 8).map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
-        <label className="field">Low-light Pause mood<select value={layout.pauseMoodId} onChange={(event) => onUpdate({ ...config, show: { ...layout, pauseMoodId: event.target.value } })}><option value="">Unassigned</option>{moods.filter((mood) => mood.type !== 'base' && mood.type !== 'effect').map((mood) => <option key={mood.id} value={mood.id}>{mood.name}</option>)}</select></label>
+        <label className="field">Low-light Pause mood<select value={layout.pauseMoodId} onChange={(event) => onUpdate({ ...config, show: { ...layout, pauseMoodId: event.target.value } })}>{options(layout.pauseMoodId, true)}</select></label>
       </div>
+      <label className="field show-tag-filter">Filter mood choices by tag<select value={tag} onChange={(event) => setTag(event.target.value)}><option value="">All tags</option>{tags.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+      <p className="subtle">Moods associated with another loadout are marked; associations help organize choices and do not block playback. Existing assignments remain visible when filtering.</p>
       <Help topic="About Pause">Pause is an Atmosphere: it keeps the selected Base for excluded groups. Exclude Front from Pause to retain Base front lighting. Included groups override the Base. Choose gentle static lighting with UV off.</Help>
       {!layout.pauseMoodId && <button className="button" disabled={!config.groups.length} onClick={() => {
         const mood = makeMood(config.groups)
@@ -65,7 +102,7 @@ export function ShowSetup({ config, ready, onUpdate, onEnter }: Pick<Props, 'con
         onUpdate({ ...config, moods: [...moods, mood], show: { ...layout, pauseMoodId: mood.id } })
       }}>Create low-light Pause mood</button>}
       <div className="show-assignments form-grid two">
-        {layout.slots.map((id, index) => <label className="field" key={index}>Button {index + 1}<select value={id} onChange={(event) => onUpdate({ ...config, show: { ...layout, slots: layout.slots.map((item, i) => i === index ? event.target.value : item) } })}>{options}</select></label>)}
+        {layout.slots.map((id, index) => <label className="field" key={index}>Button {index + 1}<select value={id} onChange={(event) => onUpdate({ ...config, show: { ...layout, slots: layout.slots.map((item, i) => i === index ? event.target.value : item) } })}>{options(id)}</select></label>)}
       </div>
     </Panel>
     <Panel id="show-before" title="Before performing" defaultCollapsed summary="Show behaviour and safety notes">
@@ -95,7 +132,8 @@ export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onReco
   const pause = config.moods.find((mood) => mood.id === layout.pauseMoodId)
   const hardware = runtime?.outputEnabled === true
   const fault = runtime?.output.state === 'fault'
-  const playable = ready && !fault
+  const compatible = !layout.loadoutId || layout.loadoutId === config.activeLoadoutId
+  const playable = ready && !fault && compatible
   const canPlay = playable && !busy
   const tap = () => {
     if (!runtime) return
@@ -116,7 +154,7 @@ export function Show({ config, runtime, ready, busy, onUpdate, onCommand, onReco
     <header className="show-toolbar">
       <MicrophoneTempo bpm={config.bpm} available={ready && !!runtime && !fault} manualVersion={manualVersion} onTempo={(bpm) => onUpdate({ ...config, bpm })} />
       <div className={`show-status ${!runtime || fault ? 'show-warning' : ''}`} role="status">
-        <strong>{!runtime ? 'DISCONNECTED - OUTPUT UNKNOWN' : fault ? 'USB FAULT - LIGHTS MAY STAY ON' : hardware ? 'USB OUTPUT' : 'SIMULATION - USB DISABLED'}</strong>
+        <strong>{!runtime ? 'DISCONNECTED - OUTPUT UNKNOWN' : fault ? 'USB FAULT - LIGHTS MAY STAY ON' : !compatible ? 'SHOW LOADOUT MISMATCH' : hardware ? 'USB OUTPUT' : 'SIMULATION - USB DISABLED'}</strong>
         <span title={fault ? runtime?.output.error : `Base: ${base?.name ?? 'None'} | Atmosphere: ${active?.name ?? 'None'} | Effect: ${effect?.name ?? 'None'}`}>{!runtime ? 'Server may still be running lights. No commands queued.' : fault ? runtime.output.error : `${runtime.blackout ? 'BLACKOUT' : 'Playing'}: ${active?.name ?? 'None'} | Base: ${base?.name ?? 'None'}${effect ? ` | FX: ${effect.name}` : ''}`}</span>
       </div>
       <div className="show-levels">

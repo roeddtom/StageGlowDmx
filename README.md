@@ -81,6 +81,14 @@ not restart the mood. Process restarts clear the selected mood and start blacked
 out. Patch changes and configuration imports also latch simulation blackout.
 Schema-1 backups from the configuration-only release load with an empty mood list.
 
+### Organizing moods
+
+Edit a mood to add comma-separated tags (such as Sunday, Youth or Concert) and
+associate it with any number of loadouts. No loadout association means it is
+available to all loadouts. Use the Moods search and tag/loadout filters to find
+saved moods. Associations are organizational: they do not prevent selecting
+or playing a mood, and do not change its lighting.
+
 ### Base and Atmosphere lighting
 
 Each mood has a **Mood type**: Atmosphere (the default, including all older
@@ -352,7 +360,13 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
 
 ## Run a show
 
-1. On **Show**, choose 8-24 mood buttons and assign their moods in order.
+1. On **Show**, create, rename or duplicate named shows for different events.
+   Each show has its own 8-24 mood buttons and Pause assignment; moods can be
+   reused in several shows. Filter mood choices by tag when assigning buttons.
+   A show can optionally be associated with one loadout. Select the matching
+   loadout on Fixtures before entering Show; switching shows never changes the
+   patch or current lighting automatically. Disable USB before changing loadout.
+   Older configurations retain their existing layout as the Default show.
    Choose a dedicated low-light **Pause** mood, or create the supplied starting
    point (static warm lighting at 10% intensity with UV off). Adjust its settings
    in Moods for your fixtures and stage. Unassigned buttons are disabled.
@@ -371,7 +385,10 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
    locking the performance buttons.
    While blacked out, the previous selections show "Tap to resume".
 5. **Exit show** requires confirmation to unlock editing and does not change
-   lighting. Assignments and Pause selection persist in backups, but performance
+   lighting. Shows, assignments, mood tags and loadout associations persist in
+   backups. Deleting a mood clears its assignments in every show; deleting a
+   show does not delete its moods. Deleting a loadout removes its associations;
+   a mood with none remaining becomes available for all loadouts. Performance
    mode, master brightness, selected Base/Atmosphere, and USB enablement do not persist
    across process restart.
 

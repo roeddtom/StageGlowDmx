@@ -124,6 +124,8 @@ type Mood struct {
 	ID               string      `json:"id"`
 	Name             string      `json:"name"`
 	Type             string      `json:"type,omitempty"`
+	Tags             []string    `json:"tags,omitempty"`
+	LoadoutIDs       []string    `json:"loadoutIds,omitempty"`
 	BeatsPerChange   float64     `json:"beatsPerChange"`
 	Smoothness       float64     `json:"smoothness"`
 	HueVariance      float64     `json:"hueVariance,omitempty"`
@@ -144,6 +146,9 @@ func (m Mood) IsBase() bool   { return m.Type == "base" }
 func (m Mood) IsEffect() bool { return m.Type == "effect" }
 
 type Show struct {
+	ID          string   `json:"id,omitempty"`
+	Name        string   `json:"name,omitempty"`
+	LoadoutID   string   `json:"loadoutId,omitempty"`
 	Slots       []string `json:"slots"`
 	PauseMoodID string   `json:"pauseMoodId"`
 }
@@ -159,6 +164,7 @@ type Config struct {
 	Moods           []Mood    `json:"moods"`
 	Output          Output    `json:"output"`
 	Show            Show      `json:"show"`
+	SavedShows      []Show    `json:"savedShows,omitempty"`
 }
 
 func Defaults() Config {
@@ -170,7 +176,7 @@ func Defaults() Config {
 		BPM:           120,
 		Moods:         []Mood{},
 		Output:        Output{Mode: "simulation"},
-		Show:          Show{Slots: make([]string, 8)},
+		Show:          Show{ID: "default", Name: "Default show", Slots: make([]string, 8)},
 	}
 }
 
@@ -245,24 +251,47 @@ func Decode(r io.Reader) (Config, error) {
 		if err := json.Unmarshal(data, &output); err != nil {
 			return c, err
 		}
-		if data, exists := object["show"]; exists {
-			var show map[string]json.RawMessage
-			if err := json.Unmarshal(data, &show); err != nil {
-				return c, err
+		if err := required(output, "mode", "serialPort"); err != nil {
+			return c, err
+		}
+	}
+	if data, exists := object["show"]; exists {
+		var show map[string]json.RawMessage
+		if err := json.Unmarshal(data, &show); err != nil {
+			return c, err
+		}
+		if err := required(show, "slots", "pauseMoodId"); err != nil {
+			return c, err
+		}
+		var slots []json.RawMessage
+		_ = json.Unmarshal(show["slots"], &slots)
+		for _, slot := range slots {
+			if bytes.Equal(bytes.TrimSpace(slot), []byte("null")) {
+				return c, invalid("show slots must be mood IDs or empty strings, not null")
 			}
-			if err := required(show, "slots", "pauseMoodId"); err != nil {
+		}
+	}
+	if data, exists := object["savedShows"]; exists {
+		var shows []map[string]json.RawMessage
+		if err := json.Unmarshal(data, &shows); err != nil {
+			return c, err
+		}
+		if shows == nil {
+			return c, invalid("savedShows must be an array")
+		}
+		for _, show := range shows {
+			if err := required(show, "id", "name", "slots", "pauseMoodId"); err != nil {
 				return c, err
 			}
 			var slots []json.RawMessage
-			_ = json.Unmarshal(show["slots"], &slots)
+			if err := json.Unmarshal(show["slots"], &slots); err != nil {
+				return c, err
+			}
 			for _, slot := range slots {
 				if bytes.Equal(bytes.TrimSpace(slot), []byte("null")) {
 					return c, invalid("show slots must be mood IDs or empty strings, not null")
 				}
 			}
-		}
-		if err := required(output, "mode", "serialPort"); err != nil {
-			return c, err
 		}
 	}
 	if moods, exists := object["moods"]; exists {
@@ -466,20 +495,47 @@ func (c Config) Validate() error {
 	if err := validateMoods(c.Moods, groups); err != nil {
 		return err
 	}
-	if len(c.Show.Slots) < 8 || len(c.Show.Slots) > MaxShowSlots {
-		return invalid("show.slots must contain 8-24 mood IDs or empty strings")
+	for _, mood := range c.Moods {
+		seenTags, seenLoadouts := map[string]bool{}, map[string]bool{}
+		for _, tag := range mood.Tags {
+			key := strings.ToLower(strings.TrimSpace(tag))
+			if key == "" || seenTags[key] {
+				return invalid("mood %q tags must be nonblank and unique", mood.ID)
+			}
+			seenTags[key] = true
+		}
+		for _, id := range mood.LoadoutIDs {
+			if !loadouts[id] || seenLoadouts[id] {
+				return invalid("mood %q loadouts must reference existing loadouts at most once", mood.ID)
+			}
+			seenLoadouts[id] = true
+		}
 	}
 	moodIDs := make(map[string]bool)
 	for _, mood := range c.Moods {
 		moodIDs[mood.ID] = true
 	}
-	for _, id := range append(append([]string{}, c.Show.Slots...), c.Show.PauseMoodID) {
-		if id != "" && !moodIDs[id] {
-			return invalid("show must reference existing moods or empty strings")
+	showIDs := map[string]bool{}
+	for index, show := range append([]Show{c.Show}, c.SavedShows...) {
+		if index > 0 || show.ID != "" || show.Name != "" {
+			if err := identity(show.ID, show.Name, "shows", showIDs); err != nil {
+				return err
+			}
 		}
-		for _, mood := range c.Moods {
-			if mood.ID == c.Show.PauseMoodID && (mood.IsBase() || mood.IsEffect()) {
-				return invalid("show.pauseMoodId must reference an atmosphere mood")
+		if show.LoadoutID != "" && !loadouts[show.LoadoutID] {
+			return invalid("show loadout must reference an existing loadout or be empty")
+		}
+		if len(show.Slots) < 8 || len(show.Slots) > MaxShowSlots {
+			return invalid("show.slots must contain 8-24 mood IDs or empty strings")
+		}
+		for _, id := range append(append([]string{}, show.Slots...), show.PauseMoodID) {
+			if id != "" && !moodIDs[id] {
+				return invalid("show must reference existing moods or empty strings")
+			}
+			for _, mood := range c.Moods {
+				if mood.ID == show.PauseMoodID && (mood.IsBase() || mood.IsEffect()) {
+					return invalid("show.pauseMoodId must reference an atmosphere mood")
+				}
 			}
 		}
 	}
@@ -606,6 +662,10 @@ func finiteRange(v, min, max float64) bool {
 
 func clone(c Config) Config {
 	c.Show.Slots = append([]string{}, c.Show.Slots...)
+	c.SavedShows = append([]Show(nil), c.SavedShows...)
+	for i := range c.SavedShows {
+		c.SavedShows[i].Slots = append([]string{}, c.SavedShows[i].Slots...)
+	}
 	c.Profiles = append([]Profile{}, c.Profiles...)
 	for i := range c.Profiles {
 		c.Profiles[i].Channels = append([]Channel{}, c.Profiles[i].Channels...)
@@ -635,6 +695,8 @@ func clone(c Config) Config {
 	}
 	c.Moods = append([]Mood{}, c.Moods...)
 	for i := range c.Moods {
+		c.Moods[i].Tags = append([]string(nil), c.Moods[i].Tags...)
+		c.Moods[i].LoadoutIDs = append([]string(nil), c.Moods[i].LoadoutIDs...)
 		if c.Moods[i].Effect != nil {
 			effect := *c.Moods[i].Effect
 			c.Moods[i].Effect = &effect
