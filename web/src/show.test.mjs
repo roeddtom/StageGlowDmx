@@ -84,3 +84,14 @@ it('keeps the microphone first and status between it and the other toolbar contr
   assert.equal(rule('.show-status')['flex-wrap'], 'wrap')
   assert.ok(Number.parseInt(rule('.show-microphone .button, .show-microphone select')['min-height']) >= 44)
 })
+
+it('keeps show image ids valid, unique and backward compatible', () => {
+  const source = readFileSync(new URL('./ui/ShowIcons.tsx', import.meta.url), 'utf8')
+  const ids = [...source.matchAll(/\{ id: '([^']+)'/g)].map(match => match[1])
+  assert.equal(new Set(ids).size, ids.length, 'duplicate image id')
+  for (const id of ids) assert.match(id, /^[a-z0-9-]{1,48}$/)
+  for (const id of ['cross', 'church', 'book', 'heart', 'flame', 'presentation', 'microphone', 'people', 'handshake', 'calendar', 'graduation', 'coffee', 'party', 'sparkles', 'star', 'rainbow', 'music', 'music-notes', 'guitar', 'headphones', 'megaphone', 'play', 'sun', 'moon', 'light', 'camera', 'video', 'film']) {
+    assert.ok(ids.includes(id), `saved image id ${id} was removed`)
+  }
+  for (const id of ['solo-spot', 'fast', 'slow', 'sad', 'exciting', 'high-energy', 'fast-changes', 'ballad', 'fade']) assert.ok(ids.includes(id), `missing ${id}`)
+})

@@ -4,6 +4,17 @@ All notable changes to StageGlow are documented here.
 
 ## [Unreleased]
 
+### Added
+- Show-button image library expanded from 28 to 85 icons. New groups:
+  **Seasons & ceremonies**, **Energetic songs** (high energy, fast, exciting,
+  build-up, drop, strobe, fast changes, beat, anthem) and **Slow & emotional
+  songs** (ballad, slow, fade, flowing, sad, heartbreak, dreamy, calm). There
+  are also more church icons (worship, prayer, sermon, communion, baptism) and
+  live-music icons (solo spot, vocal, drum and keys solos, encore, interval).
+- The image picker now has keyword search.
+
+## 2026-12-07
+
 ### Changed
 - Reorganised the app into three workspaces: **Inventory** (fixtures, loadouts,
   output and backup), **Design** (moods and effects) and **Show** (running the

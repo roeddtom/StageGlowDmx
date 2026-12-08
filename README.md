@@ -370,7 +370,9 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
    Choose a dedicated low-light **Pause** mood, or create the supplied starting
    point (static warm lighting at 10% intensity with UV off). Adjust its settings
    in Design for your fixtures and stage. Unassigned buttons are disabled.
-   Pick an optional image for each button from the built-in Lucide icon library.
+   Pick an optional image for each button from the built-in Lucide icon library
+   (church, ceremonies, conference, party, live music, energetic songs and slow
+   or emotional songs). Search by words such as "solo", "ballad" or "fast".
    Images belong to the show slot, not the mood, and persist in backups. Older
    releases cannot import backups containing button images; keep an older
    backup if you may roll back. Preview the layout before handing it to the
