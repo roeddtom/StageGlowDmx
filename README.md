@@ -432,7 +432,7 @@ host. Older releases cannot import backups containing visualisation settings.
 
 For a separate projection computer, connect both devices to the same trusted
 LAN and open `http://HOST:8080/?view=visualisation`, replacing `HOST` with
-the StageGlow host's LAN IP address or local hostname. When Show itself is
+the StageGlow host's LAN IP address or `.local` hostname. When Show itself is
 accessed using that address, the Visualisation menu displays the exact URL.
 The host must listen on its LAN interface, and its firewall must permit the
 port. Use the actual listener port; the standard Pi service uses port 80

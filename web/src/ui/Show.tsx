@@ -225,10 +225,10 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
         </div></details>
         <details className="show-projection"><summary>Visualisation</summary><div className="show-popover">
           <button className="button" onClick={() => {
-          if (!window.open(projectionURL.toString(), 'stageglow-visualisation', 'popup=yes,width=960,height=540')) {
-            setFullscreenError('Visualisation window was blocked. Allow pop-ups and try again.')
-          }
-        }}>Open visualisation</button>
+            if (!window.open(projectionURL.toString(), 'stageglow-visualisation', 'popup=yes,width=960,height=540')) {
+              setFullscreenError('Visualisation window was blocked. Allow pop-ups and try again.')
+            }
+          }}>Open visualisation</button>
           {localAddress
             ? <p>This address is local to this computer. For another computer, use the host's network address and enable a trusted-LAN listener; see the guide.</p>
             : <><p>Open this address on the projection computer on the same trusted network:</p><input aria-label="Network visualisation address" readOnly value={projectionURL.toString()} onFocus={(event) => event.currentTarget.select()} /></>}

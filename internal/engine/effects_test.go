@@ -2,6 +2,7 @@ package engine
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,6 +44,37 @@ func TestOrganizationChangesPreserveRunningMoodAndEffect(t *testing.T) {
 	*controlNow = *now
 	if got, want := e.State(), control.State(); got.DMX != want.DMX || got.ActiveEffectID != "fx" || got.ActiveMoodID != want.ActiveMoodID {
 		t.Fatal("organization changes interrupted lighting", got, want)
+	}
+}
+
+func TestProjectionChangesPreserveLighting(t *testing.T) {
+	c := effectRig()
+	e, now := testEngine(t, c)
+	control, controlNow := testEngine(t, c)
+	if err := e.Select("band"); err != nil {
+		t.Fatal(err)
+	}
+	if err := control.Select("band"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.TriggerEffect("fx"); err != nil {
+		t.Fatal(err)
+	}
+	if err := control.TriggerEffect("fx"); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(500 * time.Millisecond)
+	*controlNow = *now
+	c.Moods[0].Visualisation = "image"
+	c.Moods[0].VisualisationImage = strings.Repeat("a", 64)
+	c.Moods[1].Visualisation = "blank"
+	c.Moods[3].Visualisation = "image"
+	c.Moods[3].VisualisationImage = strings.Repeat("b", 64)
+	e.Configure(c)
+	*now = now.Add(250 * time.Millisecond)
+	*controlNow = *now
+	if got, want := e.State(), control.State(); got.DMX != want.DMX || got.ActiveEffectID != "fx" || got.ActiveMoodID != want.ActiveMoodID {
+		t.Fatal("projection changes interrupted lighting", got, want)
 	}
 }
 
