@@ -35,6 +35,16 @@ func NewWithOutput(store *config.Store, frontend http.Handler, controller *outpu
 }
 
 func NewWithAudio(store *config.Store, frontend http.Handler, controller *output.Controller, mic *audio.Manager) http.Handler {
+	return newWithAudio(store, frontend, controller, mic)
+}
+
+type microphone interface {
+	Start(device, focus string) error
+	Stop()
+	Status() audio.Status
+}
+
+func newWithAudio(store *config.Store, frontend http.Handler, controller *output.Controller, mic microphone) http.Handler {
 	var commands sync.Mutex
 	state := func() any {
 		engineState, status := controller.State()
