@@ -11,7 +11,7 @@
     "build": "npm run check && vite build",
     "check": "npm run typecheck && npm test",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/model.test.mjs src/tempo.test.mjs src/show.test.mjs"
+    "test": "node --test src/model.test.mjs src/tempo.test.mjs src/show.test.mjs src/ui/projection-renderer.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

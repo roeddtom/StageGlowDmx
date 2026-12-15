@@ -208,8 +208,8 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
           const { visualisation: _previous, ...rest } = draft
           setDraft(value ? { ...rest, visualisation: value } : rest)
         }}>
-          <option value="">{effectDraft ? 'Inherit from mood' : 'Default: flowing blobs'}</option>
-          <option value="flow">Flowing blobs</option><option value="aurora">Aurora ribbons</option><option value="constellation">Constellation</option>
+          <option value="">{effectDraft ? 'Inherit from mood' : 'Default: liquid oil'}</option>
+          <option value="flow">Liquid oil</option><option value="aurora">Aurora ribbons</option><option value="constellation">Constellation</option>
           <option value="ripples">Tempo ripples</option><option value="kaleidoscope">Kaleidoscope</option><option value="waves">Waves</option><option value="blank">Blank</option><option value="image">Picture</option>
         </select></label>
         {draft.visualisation === 'image' && <div className="field">

@@ -418,7 +418,7 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
 
 ### Projected visualisations
 
-In Design, choose a visualisation for each mood or effect. Flowing blobs are
+In Design, choose a visualisation for each mood or effect. Liquid oil is
 the default; effects can inherit the current mood, override it, or blank the
 projection. In Show, **Open visualisation** opens a separate window; use its
 Fullscreen control on the projector. The view goes black during blackout,

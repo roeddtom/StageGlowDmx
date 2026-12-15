@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { drawVisualisation, validProjectionState, type ProjectionState } from './projection-renderer'
+import { createPaletteSmoother, drawVisualisation, validProjectionState, type ProjectionState } from './projection-renderer'
 import './visualisation.css'
 
 export function Visualisation() {
@@ -14,6 +14,7 @@ export function Visualisation() {
     let lastFrame = 0
     let imageID = ''
     let picture: HTMLImageElement | undefined
+    const smoothPalette = createPaletteSmoother()
     const abort = new AbortController()
     const poll = async () => {
       try {
@@ -31,6 +32,7 @@ export function Visualisation() {
     const render = (now: number) => {
       frame = requestAnimationFrame(render)
       if (now - lastFrame < 1000 / 30) return
+      const elapsed = now - lastFrame
       lastFrame = now
       const element = canvas.current
       const ctx = element?.getContext('2d')
@@ -43,6 +45,7 @@ export function Visualisation() {
       }
       const current = latest.current
       if (!current || now - current.received > 2000) {
+        smoothPalette([], elapsed)
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height)
         return
       }
@@ -56,7 +59,8 @@ export function Visualisation() {
         }
       }
       const beat = current.state.beatPosition + (now - current.received) * current.state.bpm / 60000
-      drawVisualisation(ctx, width, height, current.state, beat, picture)
+      const colours = smoothPalette(current.state.colours, elapsed)
+      drawVisualisation(ctx, width, height, { ...current.state, colours }, beat, picture)
     }
     void poll()
     frame = requestAnimationFrame(render)

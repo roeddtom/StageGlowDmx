@@ -1,4 +1,4 @@
-import { visualisationLooks, type VisualisationLook } from '../model'
+import { visualisationLooks, type VisualisationLook } from '../model.ts'
 
 export type ProjectionState = {
   look: VisualisationLook
@@ -19,6 +19,92 @@ export function validProjectionState(value: unknown): value is ProjectionState {
     (state.look !== 'image' || (typeof state.image === 'string' && /^[a-f0-9]{64}$/.test(state.image)))
 }
 
+function tint(colour: string, target: number, amount: number): string {
+  const channels = [1, 3, 5].map(i => {
+    const channel = parseInt(colour.slice(i, i + 2), 16)
+    return Math.round(channel + (target - channel) * amount).toString(16).padStart(2, '0')
+  })
+  return `#${channels.join('')}`
+}
+
+export function createPaletteSmoother() {
+  let channels: number[][] = []
+  return (target: string[], elapsed: number): string[] => {
+    if (!target.length) { channels = []; return [] }
+    const factor = 1 - Math.exp(-Math.max(0, Math.min(elapsed, 1000)) / 1200)
+    const previous = channels
+    channels = target.map((colour, i) => {
+      const desired = [1, 3, 5].map(offset => parseInt(colour.slice(offset, offset + 2), 16))
+      const start = previous[i % previous.length]
+      return desired.map((value, channel) => start ? start[channel] + (value - start[channel]) * factor : value)
+    })
+    return channels.map(colour => `#${colour.map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}`)
+  }
+}
+
+function oilShape(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, phase: number, seed: number) {
+  ctx.beginPath()
+  for (let i = 0; i <= 32; i++) {
+    const angle = i * Math.PI / 16
+    const irregularity = 1 + 0.12 * Math.sin(3 * angle + seed + phase) +
+      0.06 * Math.sin(5 * angle - phase * 0.7 + seed * 2)
+    const px = x + Math.cos(angle) * rx * irregularity
+    const py = y + Math.sin(angle) * ry * irregularity
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py)
+  }
+  ctx.closePath()
+}
+
+function oilProjection(ctx: CanvasRenderingContext2D, width: number, height: number, colours: string[], beat: number) {
+  const unit = Math.min(width, height)
+  const phase = beat * Math.PI * 2 / 96
+  const colour = (i: number) => colours[i % colours.length]
+
+  // Broad overlapping pools give the cellular details a continuously coloured surface.
+  for (let i = 0; i < 9; i++) {
+    const x = width * (0.5 + 0.52 * Math.cos(i * 2.4 + phase * (0.7 + i * 0.03)))
+    const y = height * (0.5 + 0.52 * Math.sin(i * 1.7 + phase * (0.8 + i * 0.02)))
+    const radius = Math.max(width, height) * (0.42 + 0.08 * Math.sin(phase + i))
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius)
+    gradient.addColorStop(0, tint(colour(i), 255, 0.12))
+    gradient.addColorStop(0.7, colour(i))
+    gradient.addColorStop(1, tint(colour(i), 0, 0.2))
+    ctx.globalAlpha = 0.42
+    ctx.fillStyle = gradient
+    oilShape(ctx, x, y, radius, radius * 0.8, phase * 0.6, i * 1.7)
+    ctx.fill()
+  }
+
+  for (let i = 0; i < 40; i++) {
+    const seed = i * 2.399963
+    const x = width * (0.04 + 0.92 * ((i * 0.618034) % 1)) + unit * 0.045 * Math.sin(phase + seed)
+    const y = height * (0.04 + 0.92 * ((i * 0.414214) % 1)) + unit * 0.045 * Math.cos(phase * 0.8 + seed)
+    const radius = unit * (0.035 + 0.09 * ((i * 0.754878) % 1))
+    const rx = radius * (1.1 + 0.15 * Math.sin(seed))
+    const ry = radius * (0.85 + 0.15 * Math.cos(seed))
+    const base = colour(i + 1)
+    const gradient = ctx.createRadialGradient(x - rx * 0.2, y - ry * 0.25, 0, x, y, rx * 1.25)
+    gradient.addColorStop(0, tint(base, 255, 0.4))
+    gradient.addColorStop(0.48, tint(base, 255, 0.12))
+    gradient.addColorStop(0.82, base)
+    gradient.addColorStop(1, tint(base, 0, 0.45))
+    ctx.globalAlpha = 0.7
+    ctx.fillStyle = gradient
+    oilShape(ctx, x, y, rx, ry, phase, seed)
+    ctx.fill()
+    ctx.globalAlpha = 0.45
+    ctx.lineWidth = Math.max(1, unit * 0.0025)
+    ctx.strokeStyle = tint(base, 0, 0.55)
+    ctx.stroke()
+    ctx.globalAlpha = 0.35
+    ctx.strokeStyle = tint(base, 255, 0.6)
+    ctx.lineWidth = Math.max(0.7, unit * 0.0015)
+    oilShape(ctx, x, y, rx * 0.82, ry * 0.82, phase, seed)
+    ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+}
+
 export function drawVisualisation(ctx: CanvasRenderingContext2D, width: number, height: number, state: ProjectionState, beat: number, image?: HTMLImageElement) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, width, height)
@@ -35,21 +121,21 @@ export function drawVisualisation(ctx: CanvasRenderingContext2D, width: number, 
   const colours = state.colours
   const color = (index: number) => colours[index % colours.length]
   const unit = Math.min(width, height)
-  const t = beat * Math.PI * 2
+  const t = beat * Math.PI * 2 * 0.4
   ctx.save()
-  ctx.globalCompositeOperation = 'screen'
+  const background = ctx.createLinearGradient(0, 0, width, height)
+  background.addColorStop(0, tint(color(0), 0, 0.35))
+  background.addColorStop(0.5, tint(color(1), 0, 0.22))
+  background.addColorStop(1, tint(color(2), 0, 0.35))
+  ctx.fillStyle = background
+  ctx.fillRect(0, 0, width, height)
   if (state.look === 'flow') {
-    for (let i = 0; i < 6; i++) {
-      const x = width * (0.5 + 0.32 * Math.sin(t / (18 + i * 2) + i * 2.2))
-      const y = height * (0.5 + 0.29 * Math.cos(t / (23 + i * 3) + i * 1.7))
-      const r = unit * (0.32 + 0.05 * Math.sin(t / 16 + i))
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r)
-      g.addColorStop(0, color(i)); g.addColorStop(1, '#000000')
-      ctx.globalAlpha = 0.5
-      ctx.fillStyle = g
-      ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
-    }
-  } else if (state.look === 'aurora' || state.look === 'waves') {
+    oilProjection(ctx, width, height, colours, beat)
+    ctx.restore()
+    return
+  }
+  ctx.globalCompositeOperation = 'screen'
+  if (state.look === 'aurora' || state.look === 'waves') {
     const aurora = state.look === 'aurora'
     for (let i = 0; i < 7; i++) {
       ctx.beginPath()
