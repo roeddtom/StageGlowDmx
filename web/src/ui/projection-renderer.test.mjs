@@ -4,14 +4,18 @@ import { createPaletteSmoother, drawVisualisation, validProjectionState } from '
 
 function canvas() {
   const calls = []
-  const gradient = () => ({ addColorStop: (...args) => calls.push(['stop', ...args]) })
+  const gradient = (...args) => {
+    calls.push(['gradient', ...args])
+    return { addColorStop: (...stops) => calls.push(['stop', ...stops]) }
+  }
   return {
     calls,
     createLinearGradient: gradient, createRadialGradient: gradient,
     fillRect: (...args) => calls.push(['rect', ...args]),
     beginPath() {}, closePath() {}, fill() {}, stroke() {}, save() {}, restore() {},
     moveTo: (...args) => calls.push(['move', ...args]),
-    lineTo() {}, arc() {}, ellipse() {}, translate() {}, rotate() {}, quadraticCurveTo() {},
+    lineTo() {}, arc: (...args) => calls.push(['arc', ...args]), ellipse: (...args) => calls.push(['ellipse', ...args]),
+    translate: (...args) => calls.push(['translate', ...args]), rotate: (...args) => calls.push(['rotate', ...args]), quadraticCurveTo() {},
     drawImage: (...args) => calls.push(['image', ...args]),
   }
 }
@@ -31,11 +35,27 @@ describe('projection renderer', () => {
   })
 
   it('uses a coloured background for every animated look', () => {
-    for (const look of ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves']) {
+    for (const look of ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'background']) {
       const ctx = canvas()
       drawVisualisation(ctx, 800, 600, { ...state, look }, 2)
       assert.ok(ctx.calls.some(call => call[0] === 'stop'), look)
       assert.ok(ctx.calls.filter(call => call[0] === 'rect').length >= 2, look)
+    }
+  })
+
+  it('moves each look continuously and draws the background-only look without shapes', () => {
+    for (const look of ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'background']) {
+      const first = canvas(), later = canvas()
+      drawVisualisation(first, 800, 600, { ...state, look }, 2)
+      drawVisualisation(later, 800, 600, { ...state, look }, 4)
+      const foreground = look === 'flow' || look === 'aurora' || look === 'waves' ? 'move'
+        : look === 'constellation' ? 'arc' : look === 'ripples' ? 'ellipse'
+          : look === 'kaleidoscope' ? 'rotate' : 'gradient'
+      assert.notDeepEqual(first.calls.filter(call => call[0] === foreground),
+        later.calls.filter(call => call[0] === foreground), `${look} is static`)
+      if (look === 'background') {
+        assert.ok(!first.calls.some(call => ['move', 'arc', 'ellipse', 'rotate'].includes(call[0])))
+      }
     }
   })
 

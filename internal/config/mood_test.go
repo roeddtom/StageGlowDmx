@@ -60,7 +60,7 @@ func TestMoodValidation(t *testing.T) {
 }
 
 func TestVisualisationSettings(t *testing.T) {
-	for _, look := range []string{"", "flow", "aurora", "constellation", "ripples", "kaleidoscope", "waves", "blank"} {
+	for _, look := range []string{"", "flow", "aurora", "constellation", "ripples", "kaleidoscope", "waves", "background", "blank"} {
 		c := moodRig()
 		c.Moods[0].Visualisation = look
 		data, err := json.Marshal(c)

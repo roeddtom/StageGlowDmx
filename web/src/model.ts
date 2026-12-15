@@ -46,7 +46,7 @@ export type PilotWheels = {
   speed: number
 }
 export const defaultPilotWheels = (): PilotWheels => ({ color: 'white', gobo: 'open', rotation: 'stopped', speed: 0 })
-export const visualisationLooks = ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'blank', 'image'] as const
+export const visualisationLooks = ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'background', 'blank', 'image'] as const
 export type VisualisationLook = (typeof visualisationLooks)[number]
 export type Mood = {
   id: string

@@ -624,7 +624,7 @@ func validateMoods(moods []Mood, groups map[string]bool) error {
 			return invalid("mood %q type must be atmosphere, base or effect", m.ID)
 		}
 		switch m.Visualisation {
-		case "", "flow", "aurora", "constellation", "ripples", "kaleidoscope", "waves", "blank", "image":
+		case "", "flow", "aurora", "constellation", "ripples", "kaleidoscope", "waves", "background", "blank", "image":
 		default:
 			return invalid("mood %q has an unsupported visualisation", m.ID)
 		}

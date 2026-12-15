@@ -210,7 +210,7 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
         }}>
           <option value="">{effectDraft ? 'Inherit from mood' : 'Default: liquid oil'}</option>
           <option value="flow">Liquid oil</option><option value="aurora">Aurora ribbons</option><option value="constellation">Constellation</option>
-          <option value="ripples">Tempo ripples</option><option value="kaleidoscope">Kaleidoscope</option><option value="waves">Waves</option><option value="blank">Blank</option><option value="image">Picture</option>
+          <option value="ripples">Tempo ripples</option><option value="kaleidoscope">Kaleidoscope</option><option value="waves">Waves</option><option value="background">Soft colours</option><option value="blank">Blank</option><option value="image">Picture</option>
         </select></label>
         {draft.visualisation === 'image' && <div className="field">
           <label>Upload picture<input type="file" accept="image/png,image/jpeg" disabled={uploading} onChange={(event) => {

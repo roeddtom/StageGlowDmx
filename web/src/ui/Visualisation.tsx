@@ -15,6 +15,7 @@ export function Visualisation() {
     let imageID = ''
     let picture: HTMLImageElement | undefined
     const smoothPalette = createPaletteSmoother()
+    const softened = document.createElement('canvas')
     const abort = new AbortController()
     const poll = async () => {
       try {
@@ -60,7 +61,27 @@ export function Visualisation() {
       }
       const beat = current.state.beatPosition + (now - current.received) * current.state.bpm / 60000
       const colours = smoothPalette(current.state.colours, elapsed)
-      drawVisualisation(ctx, width, height, { ...current.state, colours }, beat, picture)
+      const state = { ...current.state, colours }
+      if (state.blackout || state.look === 'blank' || state.look === 'image' || !colours.length) {
+        drawVisualisation(ctx, width, height, state, beat, picture)
+        return
+      }
+      const softWidth = Math.max(1, Math.round(width / 2))
+      const softHeight = Math.max(1, Math.round(height / 2))
+      if (softened.width !== softWidth || softened.height !== softHeight) {
+        softened.width = softWidth; softened.height = softHeight
+      }
+      const softContext = softened.getContext('2d')
+      if (!softContext) {
+        drawVisualisation(ctx, width, height, state, beat)
+        return
+      }
+      drawVisualisation(softContext, softWidth, softHeight, state, beat)
+      ctx.save()
+      ctx.filter = `blur(${Math.max(1, Math.min(width, height) * 0.005)}px)`
+      const margin = Math.min(width, height) * 0.02
+      ctx.drawImage(softened, -margin, -margin, width + 2 * margin, height + 2 * margin)
+      ctx.restore()
     }
     void poll()
     frame = requestAnimationFrame(render)

@@ -133,7 +133,7 @@ describe('configuration validation', () => {
     const config = patchedRig()
     const mood = makeMood(config.groups)
     config.moods = [mood]
-    for (const look of ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'blank']) {
+    for (const look of ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'background', 'blank']) {
       mood.visualisation = look
       assert.deepEqual(validateConfig(config), [], look)
     }

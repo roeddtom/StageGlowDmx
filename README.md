@@ -423,6 +423,8 @@ the default; effects can inherit the current mood, override it, or blank the
 projection. In Show, **Open visualisation** opens a separate window; use its
 Fullscreen control on the projector. The view goes black during blackout,
 output faults, connection loss, or when a selected picture is unavailable.
+Choose **Soft colours** for a gently moving, blurred background without
+foreground shapes. Its colours follow the live mood.
 
 Choose **Picture** to upload or reuse a PNG or JPEG (maximum 8 MB and
 8 megapixels). Pictures are stored in `data/visualisation-images` (under the

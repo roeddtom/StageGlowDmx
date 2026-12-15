@@ -105,6 +105,27 @@ function oilProjection(ctx: CanvasRenderingContext2D, width: number, height: num
   ctx.globalAlpha = 1
 }
 
+function softBackground(ctx: CanvasRenderingContext2D, width: number, height: number, colours: string[], beat: number) {
+  const color = (index: number) => colours[index % colours.length]
+  const phase = beat * Math.PI * 2 / 128
+  const base = ctx.createLinearGradient(0, 0, width, height)
+  base.addColorStop(0, tint(color(0), 0, 0.35))
+  base.addColorStop(0.5, tint(color(1), 0, 0.22))
+  base.addColorStop(1, tint(color(2), 0, 0.35))
+  ctx.fillStyle = base
+  ctx.fillRect(0, 0, width, height)
+  for (let i = 0; i < 4; i++) {
+    const x = width * (0.5 + 0.4 * Math.sin(phase * (0.8 + i * 0.09) + i * 2.2))
+    const y = height * (0.5 + 0.4 * Math.cos(phase * (0.7 + i * 0.08) + i * 1.7))
+    const radius = Math.max(width, height) * 0.65
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius)
+    gradient.addColorStop(0, `${tint(color(i), 255, 0.15)}99`)
+    gradient.addColorStop(1, `${color(i)}00`)
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, width, height)
+  }
+}
+
 export function drawVisualisation(ctx: CanvasRenderingContext2D, width: number, height: number, state: ProjectionState, beat: number, image?: HTMLImageElement) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, width, height)
@@ -123,12 +144,11 @@ export function drawVisualisation(ctx: CanvasRenderingContext2D, width: number, 
   const unit = Math.min(width, height)
   const t = beat * Math.PI * 2 * 0.4
   ctx.save()
-  const background = ctx.createLinearGradient(0, 0, width, height)
-  background.addColorStop(0, tint(color(0), 0, 0.35))
-  background.addColorStop(0.5, tint(color(1), 0, 0.22))
-  background.addColorStop(1, tint(color(2), 0, 0.35))
-  ctx.fillStyle = background
-  ctx.fillRect(0, 0, width, height)
+  softBackground(ctx, width, height, colours, beat)
+  if (state.look === 'background') {
+    ctx.restore()
+    return
+  }
   if (state.look === 'flow') {
     oilProjection(ctx, width, height, colours, beat)
     ctx.restore()
@@ -167,10 +187,10 @@ export function drawVisualisation(ctx: CanvasRenderingContext2D, width: number, 
     })
   } else if (state.look === 'ripples') {
     for (let i = 0; i < 6; i++) {
-      const phase = ((beat / 4 + i / 6) % 1 + 1) % 1
+      const phase = ((beat / 10 + i / 6) % 1 + 1) % 1
       ctx.globalAlpha = 0.55 * (1 - phase)
       ctx.strokeStyle = color(i); ctx.lineWidth = unit * 0.006
-      ctx.beginPath(); ctx.ellipse(width / 2, height / 2, unit * phase * 0.9, unit * phase * 0.55, 0, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath(); ctx.ellipse(width * (0.5 + 0.06 * Math.sin(t / 40)), height * (0.5 + 0.05 * Math.cos(t / 35)), unit * phase * 0.9, unit * phase * 0.55, 0, 0, Math.PI * 2); ctx.stroke()
     }
   } else {
     ctx.translate(width / 2, height / 2)
