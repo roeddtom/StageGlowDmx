@@ -122,7 +122,7 @@ export function AudioSettings({ config, onUpdate, onNotice }: Pick<Props, 'confi
     } finally { setListing(false) }
   }
   return <Panel id="audio-input" className="settings-panel" kicker="TEMPO FOLLOW" title="Audio input"
-    help="Browser uses the microphone of the device running Show and requires localhost or trusted HTTPS. Host uses a microphone connected to the StageGlow computer and keeps following if the browser disconnects. Host input may require exclusive access. Changing these settings stops host capture. Inputs with unstable identifiers cannot be saved."
+    help="Browser uses the microphone of the device running Show and requires localhost or trusted HTTPS. Host uses a microphone connected to the StageGlow computer and keeps following if the browser disconnects. Linux host capture requires exclusive access. Changing these settings stops host capture. Inputs with unstable identifiers cannot be saved."
     summary={config.audio?.source === 'host' ? 'Host microphone' : 'Browser microphone'}>
     <form onSubmit={(event) => {
       event.preventDefault()

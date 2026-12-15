@@ -66,6 +66,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Backend build failed." }
         if ($Target -eq "pi2" -or $Target -eq "windows") {
             $licenses = @(
+                @{ Module = "github.com/intermernet/gominiaudio"; File = "LICENSE-gominiaudio.txt" },
                 @{ Module = "github.com/tphakala/go-audio-capture"; File = "LICENSE-go-audio-capture.txt" },
                 @{ Module = "gonum.org/v1/gonum"; File = "LICENSE-gonum.txt" }
             )
@@ -101,6 +102,7 @@ try {
                 (Join-Path $root "build\stageglow.exe"),
                 (Join-Path $root "deploy\Start-StageGlow.cmd"),
                 (Join-Path $root "deploy\Windows-README.txt"),
+                (Join-Path $root "build\LICENSE-gominiaudio.txt"),
                 (Join-Path $root "build\LICENSE-go-audio-capture.txt"),
                 (Join-Path $root "build\LICENSE-gonum.txt")
             )

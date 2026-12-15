@@ -4,8 +4,10 @@ package audio
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
+	"runtime"
 
 	capture "github.com/tphakala/go-audio-capture"
 )
@@ -37,27 +39,42 @@ type captureStream struct {
 	buf            []byte
 }
 
-func openDevice(id string) (stream, error) {
+func validateDevice(id string) error {
 	devices, err := Devices()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	found := false
 	for _, device := range devices {
 		if device.ID == id && device.Stable {
-			found = true
-			break
+			return nil
 		}
 	}
-	if !found {
-		return nil, fmt.Errorf("selected audio input is missing or has no stable identifier; refresh inputs in setup")
+	return fmt.Errorf("selected audio input is missing or has no stable identifier; refresh inputs in setup")
+}
+
+func openExclusiveDevice(id string) (stream, error) {
+	if err := validateDevice(id); err != nil {
+		return nil, err
+	}
+	return openCandidates(id, runtime.GOOS, capture.Open)
+}
+
+func openCandidates(id, osName string, open func(capture.Config) (*capture.Stream, error)) (stream, error) {
+	formats := []capture.Format{capture.FormatS16LE, capture.FormatF32LE, capture.FormatS32LE}
+	if osName == "linux" {
+		formats = append(formats, capture.FormatS243LE, capture.FormatS24LE)
 	}
 	var last error
 	for _, rate := range []int{48000, 44100} {
 		for _, channels := range []int{1, 2} {
-			for _, format := range []capture.Format{capture.FormatS16LE, capture.FormatF32LE, capture.FormatS32LE, capture.FormatS243LE, capture.FormatS24LE} {
-				input, err := capture.Open(capture.Config{Device: id, Rate: rate, Channels: channels, Format: format})
+			for _, format := range formats {
+				input, err := open(capture.Config{Device: id, Rate: rate, Channels: channels, Format: format})
 				if err != nil {
+					var badFormat *capture.BadFormatError
+					var badRate *capture.BadRateError
+					if !errors.As(err, &badFormat) && !errors.As(err, &badRate) {
+						return nil, fmt.Errorf("could not open audio input: %w", err)
+					}
 					last = err
 					continue
 				}

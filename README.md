@@ -439,9 +439,9 @@ Under **Inventory > Output & backup > Audio input**, select either **Browser
 device** or **StageGlow host**. For host capture, refresh the list and select
 an input connected to the computer running StageGlow, then apply and wait for
 Saved. The Pi service needs access to `/dev/snd` (the installer adds its user
-to the `audio` group when available). Host capture uses exclusive access and
-requires a device supporting mono or stereo at 44.1 or 48 kHz; another audio
-application or driver settings may prevent opening it. Inputs with unstable
+to the `audio` group when available). Windows uses shared-mode audio. Linux host
+capture uses exclusive access and requires a device supporting mono or stereo
+at 44.1 or 48 kHz; another audio application may prevent opening it. Inputs with unstable
 identifiers cannot be saved. Audio settings are machine-local and excluded
 from backups.
 
