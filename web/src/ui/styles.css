@@ -288,10 +288,10 @@ input::placeholder { color: #74807d; }
 .show-master output { text-align: center; font-size: 14px; font-weight: 700; }
 .show-message { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px; background: #40251f; color: #ffd3c9; font-size: 12px; flex: 0 0 auto; }
 .show-message button { min-width: 44px; min-height: 44px; background: transparent; color: inherit; border: 0; }
-.show-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(var(--show-rows), minmax(100px, 1fr)); gap: 6px; overflow-y: auto; }
-.show-mood-slot { min-width: 0; min-height: 0; container: show-card / size; }
-.show-mood { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; padding: 22px 8px 10px; border: 2px solid #52605c; border-radius: 10px; background: #202626; color: #f0fff8; overflow: hidden; touch-action: manipulation; }
-.show-mood strong { flex-shrink: 1; max-width: 100%; font-size: clamp(12px, min(12cqw, 22cqh), 36px); line-height: 1.25; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.show-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(var(--show-rows), minmax(min-content, 1fr)); gap: 6px; overflow-y: auto; }
+.show-mood-slot { min-width: 0; container: show-card / inline-size; }
+.show-mood { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 100px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; padding: 22px 8px 10px; border: 2px solid #52605c; border-radius: 10px; background: #202626; color: #f0fff8; touch-action: manipulation; }
+.show-mood strong { flex-shrink: 0; max-width: 100%; font-size: clamp(12px, 12cqw, 36px); line-height: 1.25; overflow-wrap: anywhere; }
 .show-slot-number { position: absolute; top: 5px; left: 8px; color: inherit; font-size: 11px; }
 .show-slot-state { flex-shrink: 0; max-width: 100%; font-size: clamp(9px, 1vw, 12px); line-height: 1.2; letter-spacing: .5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .show-palette { display: flex; max-width: 80%; height: 5px; gap: 3px; width: 90px; flex-shrink: 0; }
@@ -325,25 +325,11 @@ input::placeholder { color: #74807d; }
 .show-pause.is-selected { border-color: #ffdd95; box-shadow: inset 0 0 0 2px #ffdd95; }
 .show-tap { background: #1d3045; border-color: #668fbd; }
 .show-screen button:focus-visible { outline: 3px solid white; outline-offset: -5px; }
-@container show-card (max-height: 139.99px) {
-  .show-slot-state { display: none; }
-}
-@container show-card (max-height: 99.99px) {
-  .show-mood { gap: 4px; padding: 8px; }
-  .show-slot-number { display: none; }
-}
-@container show-card (max-height: 59.99px) {
-  .show-mood { padding: 4px 8px; }
-  .show-palette { display: none; }
-}
-@container show-card (max-height: 43.99px) {
-  .show-mood strong { -webkit-line-clamp: 1; }
-}
 @container show-card (max-width: 139.99px) {
   .show-slot-state { display: none; }
 }
 @media (max-aspect-ratio: 1/1) {
-  .show-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--show-portrait-rows), minmax(100px, 1fr)); }
+  .show-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--show-portrait-rows), minmax(min-content, 1fr)); }
 }
 @media (max-height: 450px) and (min-aspect-ratio: 1/1) {
   .show-toolbar { gap: 5px; }
@@ -361,7 +347,7 @@ input::placeholder { color: #74807d; }
 .show-fault-guidance { flex: 0 0 auto; padding: 6px 10px; background: #542720; color: #ffe3db; font-size: 13px; font-weight: 700; }
 .show-pages { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 12px; font-size: 13px; }
 .show-pages .button { min-height: 44px; }
-.show-button-icon { width: clamp(20px, 4cqh, 40px); height: clamp(20px, 4cqh, 40px); flex-shrink: 0; }
+.show-button-icon { width: clamp(20px, 12cqw, 40px); height: clamp(20px, 12cqw, 40px); flex-shrink: 0; }
 .show-assignment { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
 .show-icon-picker { margin-top: 10px; }
 .show-icon-picker summary, .show-layout-preview summary { min-height: 44px; display: flex; align-items: center; color: #b4f4d6; cursor: pointer; }

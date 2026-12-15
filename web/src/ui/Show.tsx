@@ -232,7 +232,7 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
     {(!runtime || fault) && <div className="show-fault-guidance" role="alert">Lights may still be on. Use the physical backup and contact the technician. Blackout is best effort, not fixture feedback.</div>}
     <div className="show-performance">
     <div className="show-controls">
-    <div className="show-grid" aria-label="Mood buttons" style={{ '--show-rows': Math.ceil(visibleSlots.length / 4), '--show-portrait-rows': Math.ceil(visibleSlots.length / 2) } as CSSProperties}>
+    <div className="show-grid" role="region" aria-label="Mood buttons" tabIndex={0} style={{ '--show-rows': Math.ceil(visibleSlots.length / 4), '--show-portrait-rows': Math.ceil(visibleSlots.length / 2) } as CSSProperties}>
       {visibleSlots.map((id, offset) => {
         const index = pageIndex * pageSize + offset
         const mood = config.moods.find((item) => item.id === id)
