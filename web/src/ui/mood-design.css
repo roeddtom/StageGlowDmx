@@ -1,8 +1,12 @@
 .mood-output-notice {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  margin: 0 0 12px;
+  color: var(--muted);
   line-height: 1.5;
+}
+
+.mood-output-notice.is-warning {
+  color: var(--danger);
+  font-weight: 700;
 }
 
 .mood-organization summary, .mood-advanced summary {
