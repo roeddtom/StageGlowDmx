@@ -31,3 +31,69 @@
   margin: .35rem 0;
 }
 
+.fixture-workspace > * {
+  min-width: 0;
+}
+
+.fixture-library .profile-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fixture-profile-card.is-editing {
+  border-color: var(--mint);
+  background: #1d2b24;
+  box-shadow: inset 3px 0 var(--mint);
+}
+
+.fixture-profile-card h3 {
+  overflow-wrap: anywhere;
+}
+
+.fixture-editing-state {
+  margin: 8px 0 0;
+  color: #a9dec4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.fixture-table .fixture-row-editing td {
+  background: #1d2b24;
+}
+
+.fixture-row-editing .fixture-editing-state {
+  margin: 0;
+}
+
+.fixture-profile-editor h2,
+.fixture-patch-editor h2 {
+  margin: 6px 0 0;
+}
+
+.fixture-editor-empty p {
+  max-width: 45ch;
+  margin: 14px 0 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.fixture-profile-editor .inventory-warning {
+  margin-top: 16px;
+}
+
+.fixture-profile-editor .editor-footer,
+.fixture-patch-editor .editor-footer {
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 900px) {
+  .fixture-workspace {
+    display: grid;
+    grid-template-columns: minmax(300px, .8fr) minmax(0, 1.2fr);
+    gap: 16px;
+    align-items: start;
+  }
+}
+
