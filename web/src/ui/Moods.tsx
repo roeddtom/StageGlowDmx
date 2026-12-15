@@ -117,7 +117,7 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
     else onNotice('Tap again to set the global tempo.')
   }
 
-  return <div className={`moods-page ${draft ? 'moods-page-editing' : ''}`}>
+  return <div className="moods-page moods-page-editing">
     <Heading page kicker="DESIGN WORKSPACE" title="Mood library & design" help={<p>Keep front lights steady while other groups glide through a palette. {!runtime ? 'Output state is unknown; real fixtures may still be lit.' : hardware ? 'Controls now affect real fixtures through USB.' : 'USB is disabled; mood controls affect software only.'}</p>}
       action={<div className="button-row">
         <button className="button" onClick={() => openDraft(makeMood(config.groups, true))}>Starter mood</button>
@@ -133,11 +133,12 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
         <label className="field">Tag<select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}><option value="">All tags</option>{tags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}</select></label>
         <label className="field">Loadout<select value={loadoutFilter} onChange={(event) => setLoadoutFilter(event.target.value)}><option value="">All loadouts</option>{config.loadouts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       </div>
-      <div className="profile-grid">
+      <div className="profile-grid mood-library-list">
         {moods.length === 0 && <p className="empty-state">No moods yet. Create a starter mood after defining fixture groups.</p>}
         {moods.length > 0 && filteredMoods.length === 0 && <p className="empty-state">No moods match these filters.</p>}
-        {filteredMoods.map((mood) => <article className={`profile-card ${active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id ? 'selected-mood' : ''}`} key={mood.id}>
-          <div className="card-title-row"><h3>{mood.name}</h3><span className="profile-tag">{mood.type === 'base' ? 'BASE' : mood.type === 'effect' ? 'EFFECT' : 'ATMOSPHERE'}{active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id ? ' / SELECTED' : ''}</span></div>
+        {filteredMoods.map((mood) => <article className={`profile-card mood-library-card ${draft?.id === mood.id ? 'is-editing' : ''}`} key={mood.id}>
+          <div className="card-title-row"><h3>{mood.name}</h3><span className="profile-tag">{mood.type === 'base' ? 'BASE' : mood.type === 'effect' ? 'EFFECT' : 'ATMOSPHERE'}</span></div>
+          {(active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id || draft?.id === mood.id) && <p className="mood-card-state">{draft?.id === mood.id ? 'EDITING' : ''}{draft?.id === mood.id && (active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id) ? ' / ' : ''}{active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id ? 'SELECTED FOR OUTPUT' : ''}</p>}
           <p className="subtle">{mood.type === 'effect' ? `${mood.effect?.pattern} / ${mood.effect?.activation}` : mood.type === 'base' ? 'Static lighting' : `Every ${mood.beatsPerChange} beats`} | {mood.crossfadeSeconds}s {mood.type === 'effect' ? 'release' : 'crossfade'} | {mood.groups.length} groups</p>
           {(mood.tags?.length || mood.loadoutIds?.length) ? <p className="subtle">{mood.tags?.join(', ')}{mood.tags?.length && mood.loadoutIds?.length ? ' | ' : ''}{mood.loadoutIds?.map((id) => config.loadouts.find((item) => item.id === id)?.name).filter(Boolean).join(', ')}</p> : null}
           <div className="palette-swatches" aria-label={`${mood.name} palette`}>{mood.groups.flatMap((group) => group.palette.map((color, i) => <span key={`${group.groupId}-${i}`} style={{ backgroundColor: color }} title={color} />))}</div>
@@ -159,8 +160,8 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
       </div>
     </Panel>
 
-    {draft && <section className="panel mood-editor">
-      <div className="editor-title"><div><div className="section-kicker">UNAPPLIED DRAFT</div><h2>{draft.name || 'Untitled mood'}</h2></div><button className="text-button" onClick={cancelDraft}>Cancel mood edits</button></div>
+    {draft ? <section className="panel mood-editor" aria-label="Mood editor">
+      <div className="editor-title"><div><div className="section-kicker">MOOD EDITOR / UNAPPLIED DRAFT</div><h2>{draft.name || 'Untitled mood'}</h2></div><button className="text-button" onClick={cancelDraft}>Cancel mood edits</button></div>
       <p className="subtle" role="status">{dirty ? 'Unapplied changes' : 'No unapplied changes'} · Editing does not change the running output.</p>
       <details className="mood-organization">
         <summary>Tags &amp; loadout associations</summary>
@@ -277,6 +278,10 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
       {error && <p className="inline-error" role="alert">{error}</p>}
       {effectDraft && visible && <><h3>Isolated effect preview</h3><p className="subtle">This preview does not change live lighting. Other mood controls operate the running output.</p><EffectPreview key={draft.id} config={config} mood={draft} runtime={runtime} /></>}
       <div className="editor-footer"><button className="button primary" onClick={apply}>Apply mood</button><span>Applying stages changes for autosave. Check the global save indicator for saving, saved or failed status.</span></div>
+    </section> : <section className="panel mood-editor mood-editor-empty" aria-label="Mood editor">
+      <div className="section-kicker">MOOD EDITOR</div>
+      <h2>Design a mood</h2>
+      <p>Choose Edit in the mood library or create a new mood. Editing does not change the running output.</p>
     </section>}
 
     <Panel id="moods-simulation" className="simulation-panel" kicker={!runtime ? 'OUTPUT STATE UNKNOWN' : hardware ? 'PHYSICAL USB OUTPUT / NO ART-NET' : 'RUNNING SIMULATION / NO ART-NET'} title={!runtime ? 'Mood output control' : hardware ? 'Live USB mood control' : 'Mood simulation control'}
