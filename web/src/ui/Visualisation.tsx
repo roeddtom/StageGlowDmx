@@ -12,6 +12,8 @@ export function Visualisation() {
     let timer = 0
     let frame = 0
     let lastFrame = 0
+    let imageID = ''
+    let picture: HTMLImageElement | undefined
     const abort = new AbortController()
     const poll = async () => {
       try {
@@ -44,8 +46,17 @@ export function Visualisation() {
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height)
         return
       }
+      const nextID = current.state.look === 'image' ? current.state.image ?? '' : ''
+      if (nextID !== imageID) {
+        imageID = nextID
+        picture = undefined
+        if (imageID) {
+          picture = new Image()
+          picture.src = `/api/visualisation/images/${imageID}`
+        }
+      }
       const beat = current.state.beatPosition + (now - current.received) * current.state.bpm / 60000
-      drawVisualisation(ctx, width, height, current.state, beat)
+      drawVisualisation(ctx, width, height, current.state, beat, picture)
     }
     void poll()
     frame = requestAnimationFrame(render)

@@ -81,6 +81,10 @@ func newWithAudio(store *config.Store, frontend http.Handler, controller *output
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path == "/api/visualisation/images" || strings.HasPrefix(r.URL.Path, "/api/visualisation/images/") {
+			serveVisualisationImages(w, r, store.DataDir())
+			return
+		}
 		commands.Lock()
 		defer commands.Unlock()
 		switch r.URL.Path {

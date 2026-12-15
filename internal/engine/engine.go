@@ -152,6 +152,7 @@ func sameMoodBehavior(a, b *config.Mood) bool {
 	left.Tags, right.Tags = nil, nil
 	left.LoadoutIDs, right.LoadoutIDs = nil, nil
 	left.Visualisation, right.Visualisation = "", ""
+	left.VisualisationImage, right.VisualisationImage = "", ""
 	return reflect.DeepEqual(left, right)
 }
 

@@ -128,3 +128,23 @@
     gap: 8px;
   }
 }
+.projection-picture-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.projection-picture {
+  display: grid;
+  width: 108px;
+  gap: 4px;
+  padding: 4px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #222;
+  color: white;
+  cursor: pointer;
+}
+
+.projection-picture.is-selected { border-color: #ff9a42; }
+.projection-picture img { width: 96px; height: 64px; object-fit: contain; background: #000; }

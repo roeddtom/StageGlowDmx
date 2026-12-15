@@ -416,6 +416,20 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
    mode, master brightness, selected Base/Atmosphere, and USB enablement do not persist
    across process restart.
 
+### Projected visualisations
+
+In Design, choose a visualisation for each mood or effect. Flowing blobs are
+the default; effects can inherit the current mood, override it, or blank the
+projection. In Show, **Open visualisation** opens a separate window; use its
+Fullscreen control on the projector. The view goes black during blackout,
+output faults, connection loss, or when a selected picture is unavailable.
+
+Choose **Picture** to upload or reuse a PNG or JPEG (maximum 8 MB and
+8 megapixels). Pictures are stored in `data/visualisation-images` (under the
+configured data directory), not in exported configuration backups. Copy that
+directory as well as importing the configuration to transfer a show to another
+host. Older releases cannot import backups containing visualisation settings.
+
 Entering Show enables a saved USB interface with a configured port once, in
 blackout. Simulation-only settings stay simulated. Already-enabled output is
 left unchanged; failed attempts are not automatically retried. A USB

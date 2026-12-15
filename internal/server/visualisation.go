@@ -12,6 +12,7 @@ type visualisationState struct {
 	BPM          float64  `json:"bpm"`
 	BeatPosition float64  `json:"beatPosition"`
 	Blackout     bool     `json:"blackout"`
+	Image        string   `json:"image,omitempty"`
 }
 
 func projectionState(cfg config.Config, state engine.State, status output.Status) visualisationState {
@@ -38,6 +39,11 @@ func projectionState(cfg config.Config, state engine.State, status output.Status
 	}
 	if effect != nil && effect.Visualisation != "" {
 		result.Look = effect.Visualisation
+		if result.Look == "image" {
+			result.Image = effect.VisualisationImage
+		}
+	} else if selected != nil && result.Look == "image" {
+		result.Image = selected.VisualisationImage
 	}
 	for _, fixture := range state.Fixtures {
 		if len(result.Colours) >= 8 {

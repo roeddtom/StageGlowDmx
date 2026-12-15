@@ -16,6 +16,8 @@ type Store struct {
 	current Config
 }
 
+func (s *Store) DataDir() string { return filepath.Dir(s.path) }
+
 func Open(dataDir string) (*Store, error) {
 	if err := os.MkdirAll(dataDir, 0700); err != nil {
 		return nil, fmt.Errorf("create configuration directory: %w", err)

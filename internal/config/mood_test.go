@@ -148,6 +148,7 @@ func TestMoodStoreRoundTripAndIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	c := moodRig()
 	if err := store.Save(c); err != nil {
 		t.Fatal(err)
@@ -184,5 +185,26 @@ func TestMoodStoreRoundTripAndIsolation(t *testing.T) {
 	if store.Get().Moods[0].Groups[0].Movement.Pattern != "circle" ||
 		store.Get().Loadouts[0].Fixtures[0].MovementLimits.PanMin != 0.2 {
 		t.Fatal("store leaked movement configuration references")
+	}
+}
+
+func TestVisualisationPictureValidation(t *testing.T) {
+	c := moodRig()
+	c.Moods[0].Visualisation = "image"
+	if err := c.Validate(); err == nil {
+		t.Fatal("picture without image ID accepted")
+	}
+	c.Moods[0].VisualisationImage = strings.Repeat("a", 64)
+	data, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := Decode(strings.NewReader(string(data)))
+	if err != nil || decoded.Moods[0].VisualisationImage != c.Moods[0].VisualisationImage {
+		t.Fatalf("picture round trip failed: %v", err)
+	}
+	c.Moods[0].VisualisationImage = "../config.json"
+	if err := c.Validate(); err == nil {
+		t.Fatal("unsafe picture ID accepted")
 	}
 }

@@ -6,6 +6,7 @@ export type ProjectionState = {
   bpm: number
   beatPosition: number
   blackout: boolean
+  image?: string
 }
 
 export function validProjectionState(value: unknown): value is ProjectionState {
@@ -14,13 +15,23 @@ export function validProjectionState(value: unknown): value is ProjectionState {
   return visualisationLooks.includes(state.look) && Array.isArray(state.colours) &&
     state.colours.length <= 8 && state.colours.every(c => typeof c === 'string' && /^#[\da-f]{6}$/i.test(c)) &&
     Number.isFinite(state.bpm) && state.bpm >= 20 && state.bpm <= 300 &&
-    Number.isFinite(state.beatPosition) && typeof state.blackout === 'boolean'
+    Number.isFinite(state.beatPosition) && typeof state.blackout === 'boolean' &&
+    (state.look !== 'image' || (typeof state.image === 'string' && /^[a-f0-9]{64}$/.test(state.image)))
 }
 
-export function drawVisualisation(ctx: CanvasRenderingContext2D, width: number, height: number, state: ProjectionState, beat: number) {
+export function drawVisualisation(ctx: CanvasRenderingContext2D, width: number, height: number, state: ProjectionState, beat: number, image?: HTMLImageElement) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, width, height)
-  if (state.blackout || state.look === 'blank' || state.colours.length === 0) return
+  if (state.blackout) return
+  if (state.look === 'image') {
+    if (image?.complete && image.naturalWidth && image.naturalHeight) {
+      const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight)
+      const w = image.naturalWidth * scale, h = image.naturalHeight * scale
+      ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h)
+    }
+    return
+  }
+  if (state.look === 'blank' || state.colours.length === 0) return
   const colours = state.colours
   const color = (index: number) => colours[index % colours.length]
   const unit = Math.min(width, height)
