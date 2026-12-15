@@ -100,3 +100,52 @@ export function ArtNetSettings({ config, onUpdate, onNotice }: Pick<Props, 'conf
     </form>
   </Panel>
 }
+
+export function AudioSettings({ config, onUpdate, onNotice }: Pick<Props, 'config' | 'onUpdate' | 'onNotice'>) {
+  const [draft, setDraft] = useState(config.audio ?? { source: 'browser' as const, device: '' })
+  const [dirty, setDirty] = useState(false)
+  const [devices, setDevices] = useState<{ id: string; name: string; stable: boolean }[]>([])
+  const [listing, setListing] = useState(false)
+  useEffect(() => {
+    if (!dirty) setDraft(config.audio ?? { source: 'browser', device: '' })
+  }, [config.audio, dirty])
+  const refresh = async () => {
+    setListing(true)
+    try {
+      const response = await fetch('/api/audio/devices')
+      const result = await response.json() as { devices?: typeof devices; error?: string }
+      if (!response.ok || !Array.isArray(result.devices)) throw new Error(result.error ?? 'Could not list host audio inputs.')
+      setDevices(result.devices)
+      if (!result.devices.length) onNotice('No host audio inputs detected. Check the connection and permissions.')
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : 'Could not list host audio inputs.')
+    } finally { setListing(false) }
+  }
+  return <Panel id="audio-input" className="settings-panel" kicker="TEMPO FOLLOW" title="Audio input"
+    help="Browser uses the microphone of the device running Show and requires localhost or trusted HTTPS. Host uses a microphone connected to the StageGlow computer and keeps following if the browser disconnects. Host input may require exclusive access. Changing these settings stops host capture. Inputs with unstable identifiers cannot be saved."
+    summary={config.audio?.source === 'host' ? 'Host microphone' : 'Browser microphone'}>
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      if (draft.source === 'host' && !draft.device) { onNotice('Select a host audio input.'); return }
+      const next = { ...config, audio: draft }
+      const errors = validateConfig(next)
+      if (errors.length) { onNotice(errors[0]); return }
+      onUpdate(next)
+      setDirty(false)
+    }}>
+      <div className="form-grid two">
+        <label className="field">Microphone source<select value={draft.source} onChange={(event) => { setDraft({ ...draft, source: event.target.value as 'browser' | 'host' }); setDirty(true) }}><option value="browser">Browser device</option><option value="host">StageGlow host</option></select></label>
+        {draft.source === 'host' && <label className="field">Host audio input<select value={draft.device} onChange={(event) => { setDraft({ ...draft, device: event.target.value }); setDirty(true) }}>
+          <option value="">Select an input</option>
+          {draft.device && !devices.some((device) => device.id === draft.device) && <option value={draft.device}>Saved input (refresh to identify)</option>}
+          {devices.map((device, index) => <option key={`${device.id}-${index}`} value={device.id} disabled={!device.stable}>{device.name}{device.stable ? '' : ' (unstable identifier)'}</option>)}
+        </select></label>}
+      </div>
+      <div className="button-row">
+        {draft.source === 'host' && <button className="button" type="button" disabled={listing} onClick={() => void refresh()}>{listing ? 'Scanning...' : 'Refresh host inputs'}</button>}
+        <button className="button primary" type="submit">Apply audio settings</button>
+      </div>
+      <p className="subtle">Capture starts only when Mic is enabled in Show. Audio settings are not included in configuration backups.</p>
+    </form>
+  </Panel>
+}

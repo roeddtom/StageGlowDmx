@@ -143,6 +143,7 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
   const taps = useRef<number[]>([])
   const [tapHint, setTapHint] = useState(false)
   const [fullscreenError, setFullscreenError] = useState('')
+  const [tempoError, setTempoError] = useState('')
   const [manualVersion, setManualVersion] = useState(0)
   const [page, setPage] = useState(0)
   const [switchPending, setSwitchPending] = useState(false)
@@ -161,13 +162,28 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
   const compatible = !layout.loadoutId || layout.loadoutId === config.activeLoadoutId
   const playable = ready && !fault && compatible && !switchPending
   const canPlay = playable && !busy
+  const audioCommand = async (path: string, body: object) => {
+    try {
+      const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      if (!response.ok) throw new Error('The server rejected the microphone or tempo command.')
+      setTempoError('')
+      return true
+    } catch {
+      setTempoError('Could not reach the server to change microphone or tempo. Host capture may still be running.')
+      return false
+    }
+  }
   const tap = () => {
     if (!runtime) return
     setManualVersion((version) => version + 1)
     const result = tapBPM(taps.current, performance.now())
     taps.current = result.taps
     setTapHint(result.bpm === undefined)
-    if (result.bpm !== undefined) onUpdate({ ...config, bpm: result.bpm })
+    if (result.bpm !== undefined) {
+      void audioCommand('/api/tempo', { bpm: result.bpm }).then((ok) => { if (ok) onUpdate({ ...config, bpm: result.bpm! }) })
+    } else {
+      void audioCommand('/api/audio', { enabled: false })
+    }
   }
   const fullscreen = async () => {
     try {
@@ -178,7 +194,7 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
   }
   return <main className={`show-screen ${runtime?.blackout ? 'is-blacked-out' : ''}`} aria-label="Show performance controls">
     <header className="show-toolbar">
-      <details className="show-sound"><summary>Sound</summary><div className="show-popover"><MicrophoneTempo bpm={config.bpm} available={ready && !!runtime && !fault} manualVersion={manualVersion} onTempo={(bpm) => onUpdate({ ...config, bpm })} /></div></details>
+      <details className="show-sound"><summary>Sound</summary><div className="show-popover"><MicrophoneTempo source={config.audio?.source ?? 'browser'} hostStatus={runtime?.audio} bpm={runtime?.bpm ?? config.bpm} available={ready && !!runtime && !fault} manualVersion={manualVersion} onTempo={(bpm) => { void audioCommand('/api/tempo', { bpm }).then((ok) => { if (ok) onUpdate({ ...config, bpm }) }) }} /></div></details>
       <div className={`show-status ${!runtime || fault ? 'show-warning' : ''}`} role="status">
         <strong>{layout.name} | {!runtime ? 'DISCONNECTED - OUTPUT UNKNOWN' : fault ? 'USB FAULT - LIGHTS MAY STAY ON' : !compatible ? 'SHOW LOADOUT MISMATCH' : hardware ? 'USB OUTPUT' : 'SIMULATION - USB DISABLED'}</strong>
         <span title={fault ? runtime?.output.error : `Base: ${base?.name ?? 'None'} | Atmosphere: ${active?.name ?? 'None'} | Effect: ${effect?.name ?? 'None'}`}>{!runtime ? 'Connection lost. Lights may still be on. Use the physical backup and contact the technician.' : fault ? runtime.output.error : switchPending ? 'Saving the selected show. Lighting continues unchanged.' : `${runtime.blackout ? 'BLACKOUT requested; selecting a look turns lights on' : 'Playing'}: ${active?.name ?? 'None'} | Base: ${base?.name ?? 'None'}${effect ? ` | FX: ${effect.name}` : ''}`}</span>
@@ -204,14 +220,15 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
           {!canSwitchShows && <p>Wait for the configuration to save and reconnect before switching shows.</p>}
         </div></details>
         <button className="button" onClick={() => void fullscreen()}>Fullscreen</button>
-        <button className="button" onClick={() => {
+        <button className="button" onClick={async () => {
           if (!window.confirm('Leave show mode and unlock editing? Lighting will continue unchanged.')) return
+          if (config.audio?.source === 'host' && !await audioCommand('/api/audio', { enabled: false })) return
           if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
           onExit()
         }}>Exit show</button>
       </div>
     </header>
-    {(message || fullscreenError) && <div className="show-message" role="alert"><span>{message || fullscreenError}</span><button aria-label="Dismiss show message" onClick={() => { onDismiss(); setFullscreenError('') }}>x</button></div>}
+    {(message || fullscreenError || tempoError) && <div className="show-message" role="alert"><span>{message || fullscreenError || tempoError}</span><button aria-label="Dismiss show message" onClick={() => { onDismiss(); setFullscreenError(''); setTempoError('') }}>x</button></div>}
     {(!runtime || fault) && <div className="show-fault-guidance" role="alert">Lights may still be on. Use the physical backup and contact the technician. Blackout is best effort, not fixture feedback.</div>}
     <div className="show-performance">
     <div className="show-controls">
@@ -246,7 +263,7 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
     <div className="show-fixed" aria-label="Fixed performance buttons">
       <button className={`show-action show-blackout ${runtime?.blackout ? 'is-selected' : ''}`} data-command-pending={busy && (!runtime?.blackout || (playable && !!(active || base)))} disabled={busy || Boolean(runtime?.blackout && (!canPlay || (!active && !base)))} aria-pressed={runtime?.blackout ?? false} onClick={() => void onCommand({ action: 'blackout', enabled: !runtime || !runtime.blackout })}><strong>Blackout</strong><span>{!runtime ? 'State unknown' : runtime.blackout ? active || base ? 'ON / tap to restore' : 'ON / select a mood' : 'OFF / tap to black out'}</span></button>
       <button className={`show-action show-pause ${pause && runtime?.activeMoodId === pause.id && !runtime?.blackout ? 'is-selected' : ''}`} data-command-pending={busy && playable && !!pause} disabled={!canPlay || !pause} aria-pressed={Boolean(pause && runtime?.activeMoodId === pause.id && !runtime?.blackout)} onClick={() => { if (pause) void onCommand({ action: 'play', moodId: pause.id }) }}><strong>Pause</strong><span>{pause ? runtime?.activeMoodId === pause.id ? runtime.blackout ? 'Tap to resume' : 'PLAYING' : 'Low light' : 'Not assigned'}</span></button>
-      <button className="show-action show-tap" disabled={!runtime || fault} onClick={tap}><strong>Tap tempo</strong><span>{tapHint ? 'Tap again' : `${config.bpm} BPM`}</span></button>
+      <button className="show-action show-tap" disabled={!runtime || fault} onClick={tap}><strong>Tap tempo</strong><span>{tapHint ? 'Tap again' : `${runtime?.bpm ?? config.bpm} BPM`}</span></button>
     </div>
     </div>
     <MasterDimmer value={runtime?.master ?? 1} available={ready && !!runtime && !fault} busy={busy} onCommand={onCommand} />

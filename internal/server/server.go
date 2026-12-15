@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"stageglowdmx/internal/audio"
 	"stageglowdmx/internal/config"
 	"stageglowdmx/internal/engine"
 	"stageglowdmx/internal/output"
@@ -29,13 +30,19 @@ func NewWithEngine(store *config.Store, frontend http.Handler, lighting *engine.
 }
 
 func NewWithOutput(store *config.Store, frontend http.Handler, controller *output.Controller) http.Handler {
+	mic := audio.New(controller.SetTempo, controller.Tempo)
+	return NewWithAudio(store, frontend, controller, mic)
+}
+
+func NewWithAudio(store *config.Store, frontend http.Handler, controller *output.Controller, mic *audio.Manager) http.Handler {
 	var commands sync.Mutex
 	state := func() any {
 		engineState, status := controller.State()
 		return struct {
 			engine.State
 			Output output.Status `json:"output"`
-		}{engineState, status}
+			Audio  audio.Status  `json:"audio"`
+		}{engineState, status, mic.Status()}
 	}
 	if frontend == nil {
 		frontend = http.NotFoundHandler()
@@ -88,6 +95,55 @@ func NewWithOutput(store *config.Store, frontend http.Handler, controller *outpu
 				}
 				writeJSON(w, http.StatusOK, map[string]any{"ports": ports})
 			}
+		case "/api/audio/devices":
+			if requireMethod(w, r, http.MethodGet) {
+				devices, err := audio.Devices()
+				if err != nil {
+					fail(w, http.StatusInternalServerError, err.Error())
+					return
+				}
+				writeJSON(w, http.StatusOK, map[string]any{"devices": devices})
+			}
+		case "/api/audio":
+			if !requireMethod(w, r, http.MethodPost) {
+				return
+			}
+			var command struct {
+				Enabled *bool  `json:"enabled"`
+				Focus   string `json:"focus"`
+			}
+			if err := decodeCommand(w, r, &command); err != nil || command.Enabled == nil {
+				fail(w, http.StatusBadRequest, "audio command requires enabled")
+				return
+			}
+			if *command.Enabled {
+				settings := store.Get().Audio
+				if settings.Source != "host" {
+					fail(w, http.StatusConflict, "select host audio in setup first")
+					return
+				}
+				if err := mic.Start(settings.Device, command.Focus); err != nil {
+					fail(w, http.StatusConflict, err.Error())
+					return
+				}
+			} else {
+				mic.Stop()
+			}
+			writeJSON(w, http.StatusOK, state())
+		case "/api/tempo":
+			if !requireMethod(w, r, http.MethodPost) {
+				return
+			}
+			var command struct {
+				BPM *float64 `json:"bpm"`
+			}
+			if err := decodeCommand(w, r, &command); err != nil || command.BPM == nil || *command.BPM < 20 || *command.BPM > 300 {
+				fail(w, http.StatusBadRequest, "tempo must be between 20 and 300 BPM")
+				return
+			}
+			mic.Stop()
+			controller.SetTempo(*command.BPM)
+			writeJSON(w, http.StatusOK, state())
 		case "/api/output/reconnect":
 			if !requireMethod(w, r, http.MethodPost) {
 				return
@@ -189,6 +245,7 @@ func NewWithOutput(store *config.Store, frontend http.Handler, controller *outpu
 					w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 					c := store.Get()
 					c.Output = config.Output{Mode: "simulation"}
+					c.Audio = config.Audio{Source: "browser"}
 					writeJSON(w, http.StatusOK, c)
 					return
 				}
@@ -210,14 +267,19 @@ func NewWithOutput(store *config.Store, frontend http.Handler, controller *outpu
 			importing := r.URL.Path == "/api/config/import"
 			if importing {
 				c.Output = config.Output{Mode: "simulation"}
+				c.Audio = config.Audio{Source: "browser"}
 			}
 			if err := controller.CanConfigure(c, importing); err != nil {
 				fail(w, http.StatusConflict, err.Error())
 				return
 			}
+			previous := store.Get()
 			if err := store.Save(c); err != nil {
 				fail(w, http.StatusInternalServerError, fmt.Sprintf("configuration not saved: %v", err))
 				return
+			}
+			if importing || c.Audio != previous.Audio || c.BPM != previous.BPM {
+				mic.Stop()
 			}
 			controller.Configure(store.Get())
 			if importing {

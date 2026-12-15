@@ -35,7 +35,7 @@ from the repository root:
 
 If frontend dependencies are already installed, add `-SkipInstall`.
 
-If the build reports that `go` is not recognized, install Go 1.23 or newer from
+If the build reports that `go` is not recognized, install Go 1.27 or newer from
 <https://go.dev/dl/> and open a new PowerShell window. The script also checks
 the standard `C:\Program Files\Go\bin\go.exe` location. For a portable Go install:
 
@@ -82,7 +82,7 @@ curl --fail http://localhost/api/health
 ```
 
 The installer verifies checksums, creates the service account if needed, grants
-serial access and enables startup at boot. It also works for updates: **black
+serial and audio-group access and enables startup at boot. It also works for updates: **black
 out and disable USB, and export a backup first**. It stops the old service,
 keeps its binary as `/opt/stageglow/stageglow.previous`, and preserves state and
 any HTTPS service override. Only the immediately preceding binary is retained.
@@ -110,7 +110,7 @@ are in your login user's home directory:
 
 ```sh
 sudo useradd --system --user-group --home-dir /var/lib/stageglow --shell /usr/sbin/nologin stageglow
-sudo usermod -a -G dialout stageglow
+sudo usermod -a -G dialout,audio stageglow
 sudo install -d -o root -g root -m 755 /opt/stageglow
 sudo install -o root -g root -m 755 ~/stageglow-linux-armv7 /opt/stageglow/stageglow
 sudo install -o root -g root -m 644 ~/stageglow.service /etc/systemd/system/stageglow.service
@@ -200,11 +200,18 @@ is not a reliable microphone setup. No internet is required once certificates
 and trust are installed. HTTPS here enables microphone access; it does not add
 operator authentication or make the application suitable for public exposure.
 
-The browser analyses its own microphone, not a microphone plugged into the Pi.
-Mic is opt-in in Show and turns off on exit, page hiding or connection loss.
+In browser mode the browser analyses its own microphone, not a microphone
+plugged into the Pi. To use a Pi-connected input instead, select **StageGlow
+host** and its input under **Inventory > Output & backup > Audio input**; host
+capture does not require HTTPS and continues if the browser disconnects.
+The installer adds `stageglow` to the `audio` group when present; check device
+permissions and restart the service after any group change. Host input is
+exclusive and must support mono or stereo at 44.1 or 48 kHz.
+Mic is opt-in in Show; browser capture turns off on exit, page hiding or
+connection loss, while host capture stops on explicit Mic OFF or Exit show.
 Last BPM remains active when detection stops.
-The Signal light indicates browser microphone level; Beat flashes for detected
-attacks, not a generated metronome. The Pi does not need an audio input for this.
+The Signal light indicates microphone level; Beat flashes for detected
+attacks, not a generated metronome. The Pi does not need an audio input in browser mode.
 With `-http-listen :80`, HTTP and HTTPS run simultaneously using one lighting
 engine and configuration. HTTP is not redirected: devices without certificate
 trust can use normal controls at `http://<pi-address>`, without microphone access.

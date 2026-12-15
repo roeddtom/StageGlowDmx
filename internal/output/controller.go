@@ -37,6 +37,7 @@ type Controller struct {
 	status   Status
 	retiring <-chan error
 	closed   bool
+	tempo    *float64
 }
 
 func New(c config.Config, lighting *engine.Engine, open Opener) *Controller {
@@ -346,9 +347,35 @@ func (c *Controller) Configure(next config.Config) {
 	if patchChanged(c.cfg, next) {
 		_ = c.engine.Blackout(true)
 	}
+	if c.cfg.BPM != next.BPM {
+		c.tempo = nil
+	}
 	c.cfg = next.Copy()
-	c.engine.Configure(next)
+	effective := next.Copy()
+	if c.tempo != nil {
+		effective.BPM = *c.tempo
+	}
+	c.engine.Configure(effective)
 	c.status.Mode, c.status.Port = next.Output.Mode, next.Output.SerialPort
+}
+
+// SetTempo changes runtime tempo without rewriting the operator's configuration.
+func (c *Controller) SetTempo(bpm float64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.tempo = &bpm
+	effective := c.cfg.Copy()
+	effective.BPM = bpm
+	c.engine.Configure(effective)
+}
+
+func (c *Controller) Tempo() float64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.tempo != nil {
+		return *c.tempo
+	}
+	return c.cfg.BPM
 }
 
 func patchChanged(before, after config.Config) bool {

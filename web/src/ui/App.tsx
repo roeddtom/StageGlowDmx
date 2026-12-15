@@ -4,7 +4,7 @@ import {
   type ChannelKind, type Config, type Fixture, type FixtureTemplate, type Group, type Loadout, type Profile, type ProfileChannel, type RuntimeState,
 } from '../model'
 import { Moods, type SimulationCommand } from './Moods'
-import { ArtNetSettings, Output } from './Output'
+import { ArtNetSettings, AudioSettings, Output } from './Output'
 import { Heading, Help, Panel } from './Panel'
 import { Show, ShowSetup } from './Show'
 import { TemplatePicker } from './TemplatePicker'
@@ -335,6 +335,7 @@ export function App() {
         <div hidden={page !== 'output'}>
           <SectionHeading kicker="CONNECTION" title="Output" description="Choose how StageGlow reaches your fixtures. USB output stays blacked out until you release it; entering Show enables a configured USB interface automatically. Backups exclude machine-local output settings." />
           <Output config={config} runtime={runtime} ready={saveState === 'saved' && backendConnected && runtime !== null} busy={commandBusy} onUpdate={updateConfig} onEnable={enableOutput} onNotice={setNotice} />
+          <AudioSettings config={config} onUpdate={updateConfig} onNotice={setNotice} />
           <ArtNetSettings key={editorEpoch} config={config} onUpdate={updateConfig} onNotice={setNotice} />
           <Backup saveState={saveState} moodDraftDirty={moodDraftDirty} onImported={(next) => { setMoodDraftDirty(false); applyImportedConfig(next) }} onNotice={setNotice} onConnection={setBackendConnected} />
         </div>

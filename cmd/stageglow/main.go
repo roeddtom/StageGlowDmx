@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"stageglowdmx/internal/audio"
 	"stageglowdmx/internal/config"
 	"stageglowdmx/internal/engine"
 	"stageglowdmx/internal/output"
@@ -48,6 +49,8 @@ func run() error {
 	}
 	lighting := engine.New(store.Get(), nil, time.Now().UnixNano())
 	controller := output.New(store.Get(), lighting, nil)
+	microphone := audio.New(controller.SetTempo, controller.Tempo)
+	defer microphone.Stop()
 	defer func() {
 		if err := controller.Shutdown(); err != nil {
 			log.Printf("Output shutdown: %v", err)
@@ -66,5 +69,5 @@ func run() error {
 			}
 		}
 	}
-	return serve(ctx, server.NewWithOutput(store, frontendHandler(), controller), *listen, *httpListen, *tlsCert, *tlsKey, ready)
+	return serve(ctx, server.NewWithAudio(store, frontendHandler(), controller, microphone), *listen, *httpListen, *tlsCert, *tlsKey, ready)
 }

@@ -18,4 +18,7 @@ be installed separately. Hardware output can remain active after a crash or
 power loss; use a physical means to stop the lights.
 
 If port 8080 is already in use, stop the other application before launching.
-The browser microphone needs permission and is controlled in Show.
+Select Browser device or StageGlow host under Inventory > Output & backup >
+Audio input. For host capture refresh the list and choose a laptop input. Host
+capture requires exclusive access and continues if the browser disconnects.
+Mic must be enabled explicitly in Show. The browser microphone needs permission.

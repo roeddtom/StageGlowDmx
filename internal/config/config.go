@@ -77,6 +77,11 @@ type Output struct {
 	SerialPort string `json:"serialPort"`
 }
 
+type Audio struct {
+	Source string `json:"source"`
+	Device string `json:"device"`
+}
+
 type MoodGroup struct {
 	GroupID      string    `json:"groupId"`
 	ColorMode    string    `json:"colorMode"`
@@ -164,6 +169,7 @@ type Config struct {
 	BPM             float64   `json:"bpm"`
 	Moods           []Mood    `json:"moods"`
 	Output          Output    `json:"output"`
+	Audio           Audio     `json:"audio"`
 	Show            Show      `json:"show"`
 	SavedShows      []Show    `json:"savedShows,omitempty"`
 }
@@ -177,6 +183,7 @@ func Defaults() Config {
 		BPM:           120,
 		Moods:         []Mood{},
 		Output:        Output{Mode: "simulation"},
+		Audio:         Audio{Source: "browser"},
 		Show:          Show{ID: "default", Name: "Default show", Slots: make([]string, 8)},
 	}
 }
@@ -251,6 +258,15 @@ func Decode(r io.Reader) (Config, error) {
 		var output map[string]json.RawMessage
 		if err := json.Unmarshal(data, &output); err != nil {
 			return c, err
+		}
+		if data, exists := object["audio"]; exists {
+			var audio map[string]json.RawMessage
+			if err := json.Unmarshal(data, &audio); err != nil {
+				return c, err
+			}
+			if err := required(audio, "source", "device"); err != nil {
+				return c, err
+			}
 		}
 		if err := required(output, "mode", "serialPort"); err != nil {
 			return c, err
@@ -394,6 +410,12 @@ func (c Config) Validate() error {
 	}
 	if c.Profiles == nil || c.Groups == nil || c.Loadouts == nil {
 		return invalid("profiles, groups and loadouts must be arrays, not null or missing")
+	}
+	if c.Audio.Source != "browser" && c.Audio.Source != "host" {
+		return invalid("audio.source must be browser or host")
+	}
+	if len(c.Audio.Device) > 1024 || strings.ContainsRune(c.Audio.Device, 0) {
+		return invalid("audio.device is invalid")
 	}
 	if c.Output.Mode != "simulation" && c.Output.Mode != "enttec" && c.Output.Mode != "eurolite-mk2" && c.Output.Mode != "artnet" {
 		return invalid("output.mode must be simulation, enttec, eurolite-mk2 or artnet")

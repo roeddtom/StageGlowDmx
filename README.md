@@ -29,7 +29,7 @@ separate installation, and physical output still needs commissioning.
 
 ### Development build
 
-Install Go and Node.js 24 LTS or newer. On Windows, from this directory:
+Install Go 1.27 or newer and Node.js 24 LTS or newer. On Windows, from this directory:
 
 ```powershell
 .\scripts\build.ps1
@@ -433,13 +433,25 @@ the browser. Blackout remains available as a best-effort command.
 Use one operator. The Show editing lock prevents accidental local navigation,
 not changes from another browser; multi-operator ownership is not implemented.
 
-### Browser microphone tempo
+### Microphone tempo
 
-In Show, open **Sound**, toggle **Mic OFF / ON** and grant microphone access. Choose **Kick**
+Under **Inventory > Output & backup > Audio input**, select either **Browser
+device** or **StageGlow host**. For host capture, refresh the list and select
+an input connected to the computer running StageGlow, then apply and wait for
+Saved. The Pi service needs access to `/dev/snd` (the installer adds its user
+to the `audio` group when available). Host capture uses exclusive access and
+requires a device supporting mono or stereo at 44.1 or 48 kHz; another audio
+application or driver settings may prevent opening it. Inputs with unstable
+identifiers cannot be saved. Audio settings are machine-local and excluded
+from backups.
+
+In Show, open **Sound** and toggle **Mic OFF / ON**; for browser capture, grant
+microphone access. Choose **Kick**
 (40-180 Hz, default), **Snare** (700-5000 Hz), or **Full band**. These frequency
 bands emphasize likely drum transients; they do not isolate instruments from
-a live mix. Audio is analysed only in the browser, never recorded, uploaded,
-or played through the speakers. Only the resulting BPM is saved to StageGlow.
+a live mix. Audio is analysed on the selected device, never recorded, uploaded,
+or played through the speakers. Host tempo changes apply to the running engine
+but are not saved to the configuration; restarting restores the saved BPM.
 Detection uses positive spectral changes rather than overall loudness, so
 sustained instruments are less likely to hide drum attacks. Repeated beat
 alignment tolerates occasional extra hits and missed beats; dense or heavily
@@ -459,14 +471,16 @@ Half/double-time ambiguity is resolved toward the current BPM, so tap an
 approximate tempo first if the detector settles on the wrong octave.
 
 **Tap tempo switches the microphone off** for immediate manual override.
-Turning Mic off retains the last BPM. Exiting Show, hiding the page, losing
-the server connection, an output fault or a microphone interruption also
-stops capture. Re-enable deliberately; mic state is never persisted. Keep the
-browser foregrounded during use, and rehearse detection with the actual band
-and microphone placement: a clean kick/snare signal works best.
+Turning Mic off retains the last BPM. Exiting Show stops either capture mode.
+Browser capture also stops if the page is hidden, the connection is lost, or
+an output fault occurs. Host capture continues if the browser disconnects or
+is hidden; reconnect and turn Mic off to stop it. A disconnected input stops
+capture and requires an explicit retry. Mic state is never persisted. Rehearse
+with the actual band and microphone placement: a clean kick/snare signal works
+best.
 
-Microphone capture requires **localhost or HTTPS with a certificate trusted by
-the browser/device**. `http://localhost:28092` works on the computer running the
+Browser microphone capture requires **localhost or HTTPS with a certificate trusted by
+the browser/device**. `http://localhost:8080` works on the computer running the
 app; `http://<pi-address>:8080` generally cannot use a phone's microphone.
 Optional `-tls-cert` and `-tls-key` flags serve HTTPS directly; see
 [local HTTPS setup](deploy/README.md#local-https-for-browser-microphone).

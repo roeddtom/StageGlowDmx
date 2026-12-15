@@ -1,14 +1,51 @@
 import { useEffect, useRef, useState } from 'react'
 import { normalizeTempo, signalStrength, SpectralFlux, TempoDetector, type TempoFocus } from '../tempo'
+import type { RuntimeState } from '../model'
 
 type Props = {
   bpm: number
   available: boolean
   manualVersion: number
   onTempo: (bpm: number) => void
+  source: 'browser' | 'host'
+  hostStatus?: RuntimeState['audio']
 }
 
-export function MicrophoneTempo({ bpm, available, manualVersion, onTempo }: Props) {
+export function MicrophoneTempo(props: Props) {
+  return props.source === 'host' ? <HostMicrophone available={props.available} status={props.hostStatus} /> : <BrowserMicrophone {...props} />
+}
+
+function HostMicrophone({ available, status }: { available: boolean; status?: RuntimeState['audio'] }) {
+  const [focus, setFocus] = useState<TempoFocus>('kick')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const enabled = status?.state === 'opening' || status?.state === 'listening' || status?.state === 'following'
+  const toggle = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch('/api/audio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !enabled, focus }) })
+      if (!response.ok) {
+        const body = await response.json() as { error?: string }
+        throw new Error(body.error ?? 'Could not change host microphone state.')
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not change host microphone state.')
+    } finally { setBusy(false) }
+  }
+  return <div className="show-microphone">
+    <button className={`button ${enabled ? 'mic-enabled' : ''}`} aria-pressed={enabled} disabled={(!available && !enabled) || busy || status?.state === 'stopping'} onClick={() => void toggle()} title="Host microphone tempo. Tap tempo turns it off.">Mic {enabled ? 'ON' : 'OFF'}</button>
+    <select aria-label="Microphone rhythm focus" value={enabled ? status?.focus : focus} disabled={!available || enabled || busy || status?.state === 'stopping'} onChange={(event) => setFocus(event.target.value as TempoFocus)}>
+      <option value="kick">Kick</option><option value="snare">Snare</option><option value="full">Full band</option>
+    </select>
+    <span className="mic-indicator" title="Host microphone input level."><i className="mic-signal-light" role="meter" aria-label="Microphone signal strength" aria-valuemin={0} aria-valuemax={100} aria-valuenow={status?.level ?? 0} style={{ opacity: enabled && status?.level ? 0.2 + status.level * 0.008 : 0.15 }} />Signal</span>
+    <span className="mic-indicator" title="Flashes for detected rhythmic attacks."><i className={`mic-beat-light ${enabled && status?.beat ? 'is-lit' : ''}`} role="img" aria-label={enabled && status?.beat ? 'Beat detected' : 'No beat detected'} />Beat</span>
+    {status && status.state !== 'off' && status.state !== 'fault' && <span role="status">{status.state}</span>}
+    {(error || status?.error) && <span className="mic-error" role="alert">{error || status?.error}</span>}
+  </div>
+}
+
+function BrowserMicrophone({ bpm, available, manualVersion, onTempo }: Props) {
   const [enabled, setEnabled] = useState(false)
   const [focus, setFocus] = useState<TempoFocus>('kick')
   const [status, setStatus] = useState('Off')

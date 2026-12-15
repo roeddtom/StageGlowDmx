@@ -77,6 +77,7 @@ export type RuntimeState = {
     mode: string; port: string; enabled: boolean; state: string
     error: string; framesSent: number; cleanupPending: boolean
   }
+  audio: { state: string; error: string; level: number; beat: boolean; focus: string }
   dmx: number[]
   fixtures: {
     id: string; name: string; groupId: string; startAddress: number
@@ -94,6 +95,7 @@ export type Config = {
   bpm: number
   moods: Mood[]
   output: { mode: 'simulation' | 'enttec' | 'eurolite-mk2' | 'artnet'; serialPort: string }
+  audio: { source: 'browser' | 'host'; device: string }
   show: ShowLayout
   savedShows?: ShowLayout[]
 }
@@ -134,6 +136,7 @@ export const emptyConfig = (): Config => ({
   bpm: 120,
   moods: [],
   output: { mode: 'simulation', serialPort: '' },
+  audio: { source: 'browser', device: '' },
   show: emptyShow(),
 })
 
@@ -356,7 +359,7 @@ export function validateConfig(input: unknown): string[] {
     for (const key of Object.keys(value)) if (![...required, ...optional].includes(key)) errors.push(`${label} contains unsupported field "${key}".`)
     return true
   }
-  checkShape(input, 'Configuration', ['schemaVersion', 'profiles', 'groups', 'loadouts', 'activeLoadoutId', 'artNet', 'bpm'], ['moods', 'output', 'show', 'savedShows'])
+  checkShape(input, 'Configuration', ['schemaVersion', 'profiles', 'groups', 'loadouts', 'activeLoadoutId', 'artNet', 'bpm'], ['moods', 'output', 'audio', 'show', 'savedShows'])
   const config = input as Partial<Config>
   if (config.schemaVersion !== 1) errors.push('Only configuration schema version 1 is supported.')
   if (!Array.isArray(config.profiles) || !Array.isArray(config.groups) || !Array.isArray(config.loadouts)) {
@@ -379,6 +382,10 @@ export function validateConfig(input: unknown): string[] {
       !/^(COM[1-9][0-9]*|\/dev\/tty(USB|ACM)[0-9]+|\/dev\/serial\/by-id\/[A-Za-z0-9_:.+-]+)$/.test(port) ||
       port === '/dev/serial/by-id/.' || port === '/dev/serial/by-id/..'
     ))) errors.push('Serial port must be COMn, /dev/ttyUSBn, /dev/ttyACMn, or a /dev/serial/by-id/ path.')
+  }
+  if ('audio' in input && checkShape(config.audio, 'Audio settings', ['source', 'device'])) {
+    if (!['browser', 'host'].includes(config.audio.source)) errors.push('Audio source must be browser or host.')
+    if (typeof config.audio.device !== 'string' || config.audio.device.length > 1024 || config.audio.device.includes('\0')) errors.push('Audio device is invalid.')
   }
 
   const uniqueIds = (items: { id: string }[], label: string) => {

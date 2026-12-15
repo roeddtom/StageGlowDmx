@@ -67,6 +67,16 @@ function patchedRig() {
 }
 
 describe('configuration validation', () => {
+  it('accepts legacy audio settings and validates host source selections', () => {
+    const config = emptyConfig()
+    delete config.audio
+    assert.deepEqual(validateConfig(config), [])
+    config.audio = { source: 'host', device: 'device-id' }
+    assert.deepEqual(validateConfig(config), [])
+    for (const audio of [null, { source: 'other', device: '' }, { source: 'host', device: 'bad\0id' }, { source: 'host' }]) {
+      assert.ok(validateConfig({ ...config, audio }).length > 0)
+    }
+  })
   it('validates named shows and shared mood metadata without changing legacy layouts', () => {
     const config = patchedRig()
     const mood = makeMood(config.groups)

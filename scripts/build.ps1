@@ -15,7 +15,7 @@ if ($GoPath) {
     }
 }
 if (-not $goCommand) {
-    throw "Go was not found. Install Go 1.23 or newer from https://go.dev/dl/ and open a new terminal, or pass -GoPath 'C:\path\to\go.exe'. An already-built build\stageglow-pi2.tar.gz can be copied to the Pi without rebuilding."
+    throw "Go was not found. Install Go 1.27 or newer from https://go.dev/dl/ and open a new terminal, or pass -GoPath 'C:\path\to\go.exe'. An already-built build\stageglow-pi2.tar.gz can be copied to the Pi without rebuilding."
 }
 $goExecutable = $goCommand.Source
 if (-not (Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue)) {
@@ -64,6 +64,17 @@ try {
         New-Item -ItemType Directory -Force -Path (Join-Path $root "build") | Out-Null
         & $goExecutable build -trimpath -o (Join-Path $root "build\$binary") ./cmd/stageglow
         if ($LASTEXITCODE -ne 0) { throw "Backend build failed." }
+        if ($Target -eq "pi2" -or $Target -eq "windows") {
+            $licenses = @(
+                @{ Module = "github.com/tphakala/go-audio-capture"; File = "LICENSE-go-audio-capture.txt" },
+                @{ Module = "gonum.org/v1/gonum"; File = "LICENSE-gonum.txt" }
+            )
+            foreach ($license in $licenses) {
+                $moduleDir = & $goExecutable list -m -f "{{.Dir}}" $license.Module
+                if ($LASTEXITCODE -ne 0 -or -not $moduleDir) { throw "Could not locate license for $($license.Module)." }
+                Copy-Item (Join-Path $moduleDir "LICENSE") (Join-Path $root "build\$($license.File)") -Force
+            }
+        }
         if ($Target -eq "pi2") {
             $package = Join-Path $root "build\stageglow-pi2"
             New-Item -ItemType Directory -Force -Path $package | Out-Null
@@ -72,7 +83,10 @@ try {
                 $text = [IO.File]::ReadAllText((Join-Path $root "deploy\$file")).Replace("`r`n", "`n")
                 [IO.File]::WriteAllText((Join-Path $package $file), $text, (New-Object Text.UTF8Encoding($false)))
             }
-            $files = @($binary, "install.sh", "stageglow.service", "README.md")
+            foreach ($license in $licenses) {
+                Copy-Item (Join-Path $root "build\$($license.File)") $package -Force
+            }
+            $files = @($binary, "install.sh", "stageglow.service", "README.md") + @($licenses | ForEach-Object { $_.File })
             $checksums = foreach ($file in $files) {
                 $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $package $file)).Hash.ToLowerInvariant()
                 "$hash  $file"
@@ -86,7 +100,9 @@ try {
             $files = @(
                 (Join-Path $root "build\stageglow.exe"),
                 (Join-Path $root "deploy\Start-StageGlow.cmd"),
-                (Join-Path $root "deploy\Windows-README.txt")
+                (Join-Path $root "deploy\Windows-README.txt"),
+                (Join-Path $root "build\LICENSE-go-audio-capture.txt"),
+                (Join-Path $root "build\LICENSE-gonum.txt")
             )
             Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $root "build\stageglow-windows.zip") -Force
             Write-Host "Windows bundle: build\stageglow-windows.zip (executable, launcher and guide)"

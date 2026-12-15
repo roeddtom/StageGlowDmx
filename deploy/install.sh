@@ -27,6 +27,9 @@ if ! id stageglow >/dev/null 2>&1; then
     useradd --system --user-group --home-dir /var/lib/stageglow --shell /usr/sbin/nologin stageglow
 fi
 usermod -a -G dialout stageglow
+if getent group audio >/dev/null 2>&1; then
+    usermod -a -G audio stageglow
+fi
 install -d -o root -g root -m 755 /opt/stageglow
 
 if [ -f /etc/systemd/system/stageglow.service ]; then
