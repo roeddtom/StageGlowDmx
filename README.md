@@ -430,6 +430,20 @@ configured data directory), not in exported configuration backups. Copy that
 directory as well as importing the configuration to transfer a show to another
 host. Older releases cannot import backups containing visualisation settings.
 
+For a separate projection computer, connect both devices to the same trusted
+LAN and open `http://HOST:8080/?view=visualisation`, replacing `HOST` with
+the StageGlow host's LAN IP address or local hostname. When Show itself is
+accessed using that address, the Visualisation menu displays the exact URL.
+The host must listen on its LAN interface, and its firewall must permit the
+port. Use the actual listener port; the standard Pi service uses port 80
+(`http://HOST/?view=visualisation`) and is configured for network access. The portable
+Windows launcher deliberately listens only on localhost: close it, then run
+`.\stageglow.exe -listen :8080 -data .\data` from the extracted folder for
+LAN access. Open the LAN URL on the projection computer. This exposes the full
+lighting controls to the network, not just the projection, so use only a
+trusted LAN and never the internet. Browsers require a click on the projection
+page to enter fullscreen.
+
 Entering Show enables a saved USB interface with a configured port once, in
 blackout. Simulation-only settings stay simulated. Already-enabled output is
 left unchanged; failed attempts are not automatically retried. A USB

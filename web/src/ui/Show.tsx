@@ -162,6 +162,10 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
   const compatible = !layout.loadoutId || layout.loadoutId === config.activeLoadoutId
   const playable = ready && !fault && compatible && !switchPending
   const canPlay = playable && !busy
+  const projectionURL = new URL(window.location.href)
+  projectionURL.search = '?view=visualisation'
+  projectionURL.hash = ''
+  const localAddress = ['localhost', '127.0.0.1', '[::1]'].includes(projectionURL.hostname)
   const audioCommand = async (path: string, body: object) => {
     try {
       const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -219,14 +223,17 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
           {!config.savedShows?.length && <p>No other shows have been prepared.</p>}
           {!canSwitchShows && <p>Wait for the configuration to save and reconnect before switching shows.</p>}
         </div></details>
-        <button className="button" onClick={() => {
-          const url = new URL(window.location.href)
-          url.search = '?view=visualisation'
-          url.hash = ''
-          if (!window.open(url.toString(), 'stageglow-visualisation', 'popup=yes,width=960,height=540')) {
+        <details className="show-projection"><summary>Visualisation</summary><div className="show-popover">
+          <button className="button" onClick={() => {
+          if (!window.open(projectionURL.toString(), 'stageglow-visualisation', 'popup=yes,width=960,height=540')) {
             setFullscreenError('Visualisation window was blocked. Allow pop-ups and try again.')
           }
         }}>Open visualisation</button>
+          {localAddress
+            ? <p>This address is local to this computer. For another computer, use the host's network address and enable a trusted-LAN listener; see the guide.</p>
+            : <><p>Open this address on the projection computer on the same trusted network:</p><input aria-label="Network visualisation address" readOnly value={projectionURL.toString()} onFocus={(event) => event.currentTarget.select()} /></>}
+          <p>Network access also exposes lighting controls. Do not use an untrusted network.</p>
+        </div></details>
         <button className="button" onClick={() => void fullscreen()}>Fullscreen</button>
         <button className="button" onClick={async () => {
           if (!window.confirm('Leave show mode and unlock editing? Lighting will continue unchanged.')) return
