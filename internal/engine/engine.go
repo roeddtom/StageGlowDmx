@@ -60,6 +60,7 @@ type State struct {
 	ActiveBaseMoodID string         `json:"activeBaseMoodId"`
 	ActiveEffectID   string         `json:"activeEffectId"`
 	BPM              float64        `json:"bpm"`
+	BeatPosition     float64        `json:"beatPosition"`
 	Master           float64        `json:"master"`
 	Fixtures         []FixtureState `json:"fixtures"`
 	DMX              [512]int       `json:"dmx"`
@@ -254,7 +255,7 @@ func (e *Engine) State() State {
 	state := State{
 		Blackout: e.blackout, EngineStatus: "simulation", ActiveMoodID: e.atmosphere.active, ActiveBaseMoodID: e.base.active,
 		ActiveEffectID: e.effect.active,
-		BPM:            e.cfg.BPM, Master: e.master, Fixtures: []FixtureState{},
+		BPM:            e.cfg.BPM, BeatPosition: e.beats, Master: e.master, Fixtures: []FixtureState{},
 	}
 	profiles := make(map[string]config.Profile, len(e.cfg.Profiles))
 	for _, profile := range e.cfg.Profiles {

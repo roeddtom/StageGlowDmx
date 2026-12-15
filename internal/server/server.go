@@ -96,6 +96,11 @@ func newWithAudio(store *config.Store, frontend http.Handler, controller *output
 			if requireMethod(w, r, http.MethodGet) {
 				writeJSON(w, http.StatusOK, state())
 			}
+		case "/api/visualisation":
+			if requireMethod(w, r, http.MethodGet) {
+				current, status := controller.State()
+				writeJSON(w, http.StatusOK, projectionState(store.Get(), current, status))
+			}
 		case "/api/output/ports":
 			if requireMethod(w, r, http.MethodGet) {
 				ports, err := output.Ports()
