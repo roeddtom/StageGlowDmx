@@ -3,11 +3,13 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
 
 	"stageglowdmx/internal/config"
 	"stageglowdmx/internal/engine"
+	"stageglowdmx/internal/output"
 )
 
 func TestVisualisationFollowsMoodEffectAndBlackout(t *testing.T) {
@@ -23,6 +25,7 @@ func TestVisualisationFollowsMoodEffectAndBlackout(t *testing.T) {
 	if err := store.Save(c); err != nil {
 		t.Fatal(err)
 	}
+
 	now := time.Unix(1000, 0)
 	h := NewWithEngine(store, nil, engine.New(c, func() time.Time { return now }, 42))
 	get := func() visualisationState {
@@ -57,5 +60,45 @@ func TestVisualisationFollowsMoodEffectAndBlackout(t *testing.T) {
 	request(h, "POST", "/api/simulation", `{"action":"blackout","enabled":true}`)
 	if !get().Blackout {
 		t.Fatal("blackout must blank projection")
+	}
+}
+
+func TestVisualisationUsesVisibleFixturesAndMoodFallback(t *testing.T) {
+	cfg := config.Config{Moods: []config.Mood{{
+		ID: "m", Groups: []config.MoodGroup{{Palette: []string{"#ff8000", "#0000ff"}}},
+	}}}
+	state := engine.State{ActiveMoodID: "m"}
+	for i := 0; i < 8; i++ {
+		state.Fixtures = append(state.Fixtures, engine.FixtureState{Color: "#000000"})
+	}
+	state.Fixtures = append(state.Fixtures, engine.FixtureState{Color: "#00ff00"})
+	if got := projectionState(cfg, state, output.Status{}).Colours; !reflect.DeepEqual(got, []string{"#00ff00"}) {
+		t.Fatalf("lit fixture after dark fixtures was ignored: %v", got)
+	}
+	for i := 0; i < 8; i++ {
+		state.Fixtures[i].Color = "#ffffff"
+	}
+	if got := projectionState(cfg, state, output.Status{}).Colours; !reflect.DeepEqual(got, []string{"#ffffff", "#00ff00"}) {
+		t.Fatalf("repeated fixture colours hid later colours: %v", got)
+	}
+	for i := 0; i < 8; i++ {
+		state.Fixtures[i].Color = "#000000"
+	}
+	state.Fixtures = state.Fixtures[:8]
+	if got := projectionState(cfg, state, output.Status{}).Colours; !reflect.DeepEqual(got, []string{"#ff8000", "#0000ff"}) {
+		t.Fatalf("dark or unmatched fixtures should use the mood palette: %v", got)
+	}
+	cfg.Moods = append(cfg.Moods, config.Mood{
+		ID: "fx", Effect: &config.Effect{OverrideColour: true},
+		Groups: []config.MoodGroup{{Palette: []string{"#ff00ff"}}},
+	})
+	state.ActiveEffectID = "fx"
+	if got := projectionState(cfg, state, output.Status{}).Colours; !reflect.DeepEqual(got, []string{"#ff00ff"}) {
+		t.Fatalf("colour effect fallback ignored: %v", got)
+	}
+	state.ActiveEffectID = ""
+	state.ActiveMoodID = ""
+	if got := projectionState(cfg, state, output.Status{}).Colours; len(got) != 0 {
+		t.Fatalf("no active mood or visible fixtures should remain empty: %v", got)
 	}
 }

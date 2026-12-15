@@ -45,13 +45,18 @@ func projectionState(cfg config.Config, state engine.State, status output.Status
 	} else if selected != nil && result.Look == "image" {
 		result.Image = selected.VisualisationImage
 	}
+	seen := make(map[string]bool)
 	for _, fixture := range state.Fixtures {
 		if len(result.Colours) >= 8 {
 			break
 		}
+		if fixture.Color == "#000000" || seen[fixture.Color] {
+			continue
+		}
+		seen[fixture.Color] = true
 		result.Colours = append(result.Colours, fixture.Color)
 	}
-	if len(state.Fixtures) == 0 && selected != nil {
+	if len(result.Colours) == 0 && selected != nil {
 		paletteMood := selected
 		if effect != nil && effect.Effect != nil && effect.Effect.OverrideColour {
 			paletteMood = effect
