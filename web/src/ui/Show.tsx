@@ -219,6 +219,14 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
           {!config.savedShows?.length && <p>No other shows have been prepared.</p>}
           {!canSwitchShows && <p>Wait for the configuration to save and reconnect before switching shows.</p>}
         </div></details>
+        <button className="button" onClick={() => {
+          const url = new URL(window.location.href)
+          url.search = '?view=visualisation'
+          url.hash = ''
+          if (!window.open(url.toString(), 'stageglow-visualisation', 'popup=yes,width=960,height=540')) {
+            setFullscreenError('Visualisation window was blocked. Allow pop-ups and try again.')
+          }
+        }}>Open visualisation</button>
         <button className="button" onClick={() => void fullscreen()}>Fullscreen</button>
         <button className="button" onClick={async () => {
           if (!window.confirm('Leave show mode and unlock editing? Lighting will continue unchanged.')) return

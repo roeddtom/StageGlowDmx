@@ -175,6 +175,15 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
       </details>
       <div className="form-grid two">
         <label className="field">Mood name<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+        <label className="field">Visualisation<select value={draft.visualisation ?? ''} onChange={(event) => {
+          const value = event.target.value as Mood['visualisation'] | ''
+          const { visualisation: _previous, ...rest } = draft
+          setDraft(value ? { ...rest, visualisation: value } : rest)
+        }}>
+          <option value="">{effectDraft ? 'Inherit from mood' : 'Default: flowing blobs'}</option>
+          <option value="flow">Flowing blobs</option><option value="aurora">Aurora ribbons</option><option value="constellation">Constellation</option>
+          <option value="ripples">Tempo ripples</option><option value="kaleidoscope">Kaleidoscope</option><option value="waves">Waves</option><option value="blank">Blank</option>
+        </select></label>
         <label className="field">Mood type<select value={draft.type ?? 'atmosphere'} onChange={(event) => {
           const type = event.target.value as Mood['type']
           const fixed = type === 'base' || type === 'effect'
