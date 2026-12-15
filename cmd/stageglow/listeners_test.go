@@ -52,7 +52,7 @@ func TestSimultaneousListenersShareHandlerAndStop(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	result := make(chan error, 1)
-	go func() { result <- serve(ctx, handler, httpsAddr, httpAddr, certFile, keyFile) }()
+	go func() { result <- serve(ctx, handler, httpsAddr, httpAddr, certFile, keyFile, nil) }()
 	roots := x509.NewCertPool()
 	roots.AddCert(fixture.Certificate())
 	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}
@@ -104,12 +104,47 @@ func TestFailedSecondListenerClosesFirst(t *testing.T) {
 	}
 	defer occupied.Close()
 	first := testAddress(t)
-	if err := serve(context.Background(), http.NotFoundHandler(), first, occupied.Addr().String(), "", ""); err == nil {
+	ready := false
+	if err := serve(context.Background(), http.NotFoundHandler(), first, occupied.Addr().String(), "", "", func() { ready = true }); err == nil {
 		t.Fatal("occupied port accepted")
+	}
+	if ready {
+		t.Fatal("ready callback ran after failed startup")
 	}
 	reopened, err := net.Listen("tcp", first)
 	if err != nil {
 		t.Fatalf("partial startup left first listener open: %v", err)
 	}
 	reopened.Close()
+}
+
+func TestReadyCallbackCanReachServer(t *testing.T) {
+	addr := testAddress(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	ready := make(chan error, 1)
+	go func() {
+		result <- serve(ctx, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}), addr, "", "", "", func() {
+			response, err := http.Get("http://" + addr)
+			if err == nil {
+				response.Body.Close()
+			}
+			ready <- err
+		})
+	}()
+	select {
+	case err := <-ready:
+		if err != nil {
+			t.Fatalf("server not ready: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("ready callback did not run")
+	}
+	cancel()
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
 }

@@ -1,0 +1,21 @@
+StageGlow portable for Windows (64-bit)
+
+Extract the entire ZIP into a writable folder, for example on the laptop.
+Double-click Start-StageGlow.cmd. It opens http://localhost:8080 in your
+default browser; if it does not, enter that address manually.
+Keep the window open while using StageGlow. Press Ctrl+C in that window to
+stop it. Do not run directly from inside the ZIP or from Program Files.
+
+Your settings are stored in the data folder next to the executable. Back up
+your configuration using Output & backup before updating or transferring it.
+To update, stop StageGlow and replace the executable and launcher, keeping
+the data folder. The ZIP does not contain any rig or device settings.
+
+The launcher only accepts connections from this computer. USB output starts
+disabled and blacked out; select the interface and COM port and commission
+the physical rig before use. The appropriate USB serial driver may need to
+be installed separately. Hardware output can remain active after a crash or
+power loss; use a physical means to stop the lights.
+
+If port 8080 is already in use, stop the other application before launching.
+The browser microphone needs permission and is controlled in Show.

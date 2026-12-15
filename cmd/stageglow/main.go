@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -29,12 +31,16 @@ func run() error {
 	data := flag.String("data", "./data", "configuration directory")
 	tlsCert := flag.String("tls-cert", "", "optional HTTPS certificate PEM file (requires tls-key)")
 	tlsKey := flag.String("tls-key", "", "optional HTTPS private key PEM file (requires tls-cert)")
+	openBrowser := flag.Bool("open-local-browser", false, "open http://localhost:8080 after starting the Windows local-only listener")
 	flag.Parse()
 	if (*tlsCert == "") != (*tlsKey == "") {
 		return fmt.Errorf("tls-cert and tls-key must be supplied together")
 	}
 	if *httpListen != "" && *tlsCert == "" {
 		return fmt.Errorf("http-listen requires tls-cert and tls-key")
+	}
+	if *openBrowser && (runtime.GOOS != "windows" || *listen != "127.0.0.1:8080" || *tlsCert != "" || *httpListen != "") {
+		return fmt.Errorf("open-local-browser requires Windows and the HTTP listener 127.0.0.1:8080")
 	}
 	store, err := config.Open(*data)
 	if err != nil {
@@ -52,5 +58,13 @@ func run() error {
 	go controller.Run(outputCtx)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return serve(ctx, server.NewWithOutput(store, frontendHandler(), controller), *listen, *httpListen, *tlsCert, *tlsKey)
+	var ready func()
+	if *openBrowser {
+		ready = func() {
+			if err := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", "http://localhost:8080").Start(); err != nil {
+				log.Printf("Could not open browser: %v; visit http://localhost:8080", err)
+			}
+		}
+	}
+	return serve(ctx, server.NewWithOutput(store, frontendHandler(), controller), *listen, *httpListen, *tlsCert, *tlsKey, ready)
 }

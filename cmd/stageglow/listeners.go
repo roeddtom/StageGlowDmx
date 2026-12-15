@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func serve(ctx context.Context, handler http.Handler, address, httpAddress, certFile, keyFile string) error {
+func serve(ctx context.Context, handler http.Handler, address, httpAddress, certFile, keyFile string, ready func()) error {
 	var certificate tls.Certificate
 	var err error
 	if certFile != "" {
@@ -55,6 +55,9 @@ func serve(ctx context.Context, handler http.Handler, address, httpAddress, cert
 		}
 		log.Printf("StageGlow listening on %s://%s; USB output requires explicit enablement, Art-Net unavailable", protocol, listener.Addr())
 		go func(listener net.Listener) { served <- srv.Serve(listener) }(listener)
+	}
+	if ready != nil {
+		ready()
 	}
 	select {
 	case err = <-served:

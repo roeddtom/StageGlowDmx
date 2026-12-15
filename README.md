@@ -17,6 +17,18 @@ Art-Net venue output remains deferred until after home testing and adjustments.
 
 ## Run locally
 
+### Portable Windows
+
+Build `.\scripts\build.ps1 -Target windows` on a development machine, then
+extract `build\stageglow-windows.zip` into a writable folder on a 64-bit Windows
+laptop. Double-click `Start-StageGlow.cmd` and leave its window open. It opens
+`http://localhost:8080` in your default browser. Go and Node.js are not needed on the laptop. Settings
+are kept in the extracted folder's `data` directory; retain it when updating.
+The launcher accepts connections only from the laptop. USB drivers may require
+separate installation, and physical output still needs commissioning.
+
+### Development build
+
 Install Go and Node.js 24 LTS or newer. On Windows, from this directory:
 
 ```powershell

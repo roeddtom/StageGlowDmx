@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("host", "pi2")]
+    [ValidateSet("host", "pi2", "windows")]
     [string]$Target = "host",
     [switch]$SkipInstall,
     [string]$GoPath
@@ -54,6 +54,10 @@ try {
             $env:GOARCH = "arm"
             $env:GOARM = "7"
             $binary = "stageglow-linux-armv7"
+        } elseif ($Target -eq "windows") {
+            $env:GOOS = "windows"
+            $env:GOARCH = "amd64"
+            $binary = "stageglow.exe"
         } elseif ($env:OS -eq "Windows_NT") {
             $binary = "stageglow.exe"
         }
@@ -78,6 +82,14 @@ try {
             & tar.exe -czf (Join-Path $root "build\stageglow-pi2.tar.gz") -C $package @files SHA256SUMS
             if ($LASTEXITCODE -ne 0) { throw "Pi deployment packaging failed." }
             Write-Host "Pi bundle: build\stageglow-pi2.tar.gz (binary, installer, service, guide and checksums)"
+        } elseif ($Target -eq "windows") {
+            $files = @(
+                (Join-Path $root "build\stageglow.exe"),
+                (Join-Path $root "deploy\Start-StageGlow.cmd"),
+                (Join-Path $root "deploy\Windows-README.txt")
+            )
+            Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $root "build\stageglow-windows.zip") -Force
+            Write-Host "Windows bundle: build\stageglow-windows.zip (executable, launcher and guide)"
         }
     } finally {
         $env:GOOS = $previousOS
