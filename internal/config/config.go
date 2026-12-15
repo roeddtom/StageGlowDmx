@@ -131,6 +131,7 @@ type Mood struct {
 	Type             string      `json:"type,omitempty"`
 	Tags             []string    `json:"tags,omitempty"`
 	LoadoutIDs       []string    `json:"loadoutIds,omitempty"`
+	Visualisation    string      `json:"visualisation,omitempty"`
 	BeatsPerChange   float64     `json:"beatsPerChange"`
 	Smoothness       float64     `json:"smoothness"`
 	HueVariance      float64     `json:"hueVariance,omitempty"`
@@ -326,6 +327,9 @@ func Decode(r io.Reader) (Config, error) {
 		for _, item := range items {
 			if err := required(item, "id", "name", "beatsPerChange", "smoothness", "crossfadeSeconds", "groups"); err != nil {
 				return c, err
+			}
+			if data, exists := item["visualisation"]; exists && bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+				return c, invalid("visualisation must be a string")
 			}
 			if data, exists := item["effect"]; exists {
 				var effect map[string]json.RawMessage
@@ -614,6 +618,11 @@ func validateMoods(moods []Mood, groups map[string]bool) error {
 		}
 		if m.Type != "" && m.Type != "atmosphere" && m.Type != "base" && !m.IsEffect() {
 			return invalid("mood %q type must be atmosphere, base or effect", m.ID)
+		}
+		switch m.Visualisation {
+		case "", "flow", "aurora", "constellation", "ripples", "kaleidoscope", "waves", "blank":
+		default:
+			return invalid("mood %q has an unsupported visualisation", m.ID)
 		}
 		if m.IsEffect() {
 			if m.Effect == nil {

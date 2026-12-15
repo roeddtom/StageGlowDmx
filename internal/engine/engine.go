@@ -150,6 +150,7 @@ func sameMoodBehavior(a, b *config.Mood) bool {
 	left, right := *a, *b
 	left.Tags, right.Tags = nil, nil
 	left.LoadoutIDs, right.LoadoutIDs = nil, nil
+	left.Visualisation, right.Visualisation = "", ""
 	return reflect.DeepEqual(left, right)
 }
 

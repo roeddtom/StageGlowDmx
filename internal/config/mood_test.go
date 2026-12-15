@@ -23,6 +23,7 @@ func TestMoodValidation(t *testing.T) {
 	if err := moodRig().Validate(); err != nil {
 		t.Fatal(err)
 	}
+
 	for name, edit := range map[string]func(*Config){
 		"duplicate ID":       func(c *Config) { c.Moods = append(c.Moods, c.Moods[0]) },
 		"blank name":         func(c *Config) { c.Moods[0].Name = " " },
@@ -55,6 +56,26 @@ func TestMoodValidation(t *testing.T) {
 				t.Fatal("invalid mood accepted")
 			}
 		})
+	}
+}
+
+func TestVisualisationSettings(t *testing.T) {
+	for _, look := range []string{"", "flow", "aurora", "constellation", "ripples", "kaleidoscope", "waves", "blank"} {
+		c := moodRig()
+		c.Moods[0].Visualisation = look
+		data, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := Decode(strings.NewReader(string(data)))
+		if err != nil || decoded.Moods[0].Visualisation != look {
+			t.Fatalf("look %q did not round-trip: %v", look, err)
+		}
+	}
+	c := moodRig()
+	c.Moods[0].Visualisation = "unknown"
+	if c.Validate() == nil {
+		t.Fatal("unsupported visualisation accepted")
 	}
 }
 

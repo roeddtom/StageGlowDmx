@@ -129,6 +129,19 @@ describe('configuration validation', () => {
     assert.deepEqual(next.loadouts, config.loadouts)
     assert.equal(config.show.id, 'default')
   })
+  it('accepts supported projection looks and rejects invalid values', () => {
+    const config = patchedRig()
+    const mood = makeMood(config.groups)
+    config.moods = [mood]
+    for (const look of ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'blank']) {
+      mood.visualisation = look
+      assert.deepEqual(validateConfig(config), [], look)
+    }
+    for (const look of ['unknown', null]) {
+      mood.visualisation = look
+      assert.ok(validateConfig(config).length > 0)
+    }
+  })
   it('recognizes only exact safe Pilot maps and validates wheel settings', () => {
     const config = patchedRig()
     const template = templates.find(item => item.name.startsWith('PR Lighting Pilot 150'))
