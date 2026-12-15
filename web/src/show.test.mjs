@@ -47,11 +47,12 @@ it('keeps Show mood types distinct and readable both idle and selected', () => {
   assert.equal(rule('.show-slot-number').color, 'inherit')
 })
 
-it('keeps mood names from creating nested scrollbars', () => {
+it('allows long mood names to wrap in the scrollable show grid', () => {
   const name = rule('.show-mood strong')
-  assert.equal(name.overflow, 'hidden')
-  assert.equal(name.display, '-webkit-box')
-  assert.equal(name['-webkit-line-clamp'], '3')
+  assert.equal(name['overflow-wrap'], 'anywhere')
+  assert.equal(name['-webkit-line-clamp'], undefined)
+  assert.equal(rule('.show-grid')['overflow-y'], 'auto')
+  assert.ok(show.includes('role="region" aria-label="Mood buttons" tabIndex={0}'))
 })
 
 it('labels Show types without colouring legacy atmospheres or unassigned slots as Base', () => {

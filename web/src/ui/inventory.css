@@ -1,33 +1,81 @@
-.fixtures-page .inventory-overview,
-.fixtures-page .inventory-warning {
-  border: 1px solid #96723c;
-  border-radius: 6px;
-  padding: 1rem;
-  margin-bottom: 1rem;
-}
-
-.fixtures-page .inventory-overview {
-  border-color: #536271;
-}
-
-.fixtures-page .inventory-warning {
-  background: #292518;
+.fixture-safety-note {
+  margin: 16px 0 0;
   color: #f0dbab;
+  line-height: 1.5;
 }
 
-.fixtures-page .inventory-overview p,
 .fixtures-page .inventory-guidance {
   margin: .5rem 0 1rem;
 }
 
-.fixtures-page .inventory-overview ol,
 .fixtures-page .inventory-checklist {
   margin: .5rem 0 0;
   padding-left: 1.5rem;
 }
 
-.fixtures-page .inventory-overview li,
 .fixtures-page .inventory-checklist li {
   margin: .35rem 0;
+}
+
+.fixture-workspace > * {
+  min-width: 0;
+}
+
+.fixture-library .profile-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fixture-profile-card.is-editing {
+  border-color: var(--mint);
+  background: #1d2b24;
+  box-shadow: inset 3px 0 var(--mint);
+}
+
+.fixture-profile-card h3 {
+  overflow-wrap: anywhere;
+}
+
+.fixture-editing-state {
+  margin: 8px 0 0;
+  color: #a9dec4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.fixture-table .fixture-row-editing td {
+  background: #1d2b24;
+}
+
+.fixture-row-editing .fixture-editing-state {
+  margin: 0;
+}
+
+.fixture-profile-editor h2,
+.fixture-patch-editor h2 {
+  margin: 6px 0 0;
+}
+
+.fixture-editor-empty p {
+  max-width: 45ch;
+  margin: 14px 0 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.fixture-profile-editor .editor-footer,
+.fixture-patch-editor .editor-footer {
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 900px) {
+  .fixture-workspace {
+    display: grid;
+    grid-template-columns: minmax(300px, .8fr) minmax(0, 1.2fr);
+    gap: 16px;
+    align-items: start;
+  }
 }
 

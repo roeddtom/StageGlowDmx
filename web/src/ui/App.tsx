@@ -53,6 +53,7 @@ export function App() {
   const [loadError, setLoadError] = useState('')
   const [reload, setReload] = useState(0)
   const [page, setPage] = useState<Page>('fixtures')
+  const [inventorySection, setInventorySection] = useState<'profiles' | 'loadouts'>('profiles')
   const [performing, setPerforming] = useState(false)
   const [notice, setNotice] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -329,7 +330,8 @@ export function App() {
 
       <main className="content">
         {(page === 'fixtures' || page === 'output') && <nav className="inventory-navigation" aria-label="Inventory sections">
-          <button className="button" aria-current={page === 'fixtures' ? 'page' : undefined} onClick={() => setPage('fixtures')}>Profiles, groups &amp; loadouts</button>
+          <button className="button" aria-current={page === 'fixtures' && inventorySection === 'profiles' ? 'page' : undefined} onClick={() => { setInventorySection('profiles'); setPage('fixtures') }}>Profiles &amp; groups</button>
+          <button className="button" aria-current={page === 'fixtures' && inventorySection === 'loadouts' ? 'page' : undefined} onClick={() => { setInventorySection('loadouts'); setPage('fixtures') }}>Loadouts &amp; patch</button>
           <button className="button" aria-current={page === 'output' ? 'page' : undefined} onClick={() => setPage('output')}>Output &amp; backup</button>
         </nav>}
         <div hidden={page !== 'output'}>
@@ -341,7 +343,7 @@ export function App() {
         </div>
         <div hidden={page !== 'fixtures'}>
           {runtime?.outputEnabled && <p className="inline-error">Patch editing is locked while USB output is enabled. Use Disable USB in the banner or under Output &amp; backup first.</p>}
-          <fieldset className="patch-controls" disabled={!runtime || runtime.outputEnabled || commandBusy}><Fixtures key={editorEpoch} config={config} onUpdate={updateConfig} onNotice={setNotice} /></fieldset>
+          <fieldset className="patch-controls" disabled={!runtime || runtime.outputEnabled || commandBusy}><Fixtures key={editorEpoch} section={inventorySection} config={config} onUpdate={updateConfig} onNotice={setNotice} /></fieldset>
         </div>
         <div hidden={page !== 'moods'}><Moods key={editorEpoch} visible={page === 'moods'} config={config} runtime={runtime} ready={saveState === 'saved' && backendConnected && runtime !== null} busy={commandBusy} onUpdate={updateConfig} onCommand={simulation} onNotice={setNotice} onDirtyChange={setMoodDraftDirty} /></div>
         {page === 'show' && <ShowSetup config={config} ready={saveState === 'saved' && backendConnected && runtime !== null} onUpdate={updateConfig} onEnter={() => {
@@ -381,7 +383,7 @@ function SectionHeading({ kicker, title, description, action }: { kicker: string
   return <Heading page kicker={kicker} title={title} help={description} action={action} />
 }
 
-function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (next: Config) => void; onNotice: (message: string) => void }) {
+function Fixtures({ section, config, onUpdate, onNotice }: { section: 'profiles' | 'loadouts'; config: Config; onUpdate: (next: Config) => void; onNotice: (message: string) => void }) {
   const [selectedLoadout, setSelectedLoadout] = useState(config.activeLoadoutId)
   const active = config.loadouts.find((loadout) => loadout.id === selectedLoadout)
   const currentLoadout = active ?? config.loadouts.find((loadout) => loadout.id === config.activeLoadoutId) ?? config.loadouts[0]
@@ -512,24 +514,19 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
     if (fixtureDraft) setFixtureDraft({ ...fixtureDraft, movementLimits: { ...fixtureLimits, ...patch } })
   }
 
-  if (reviewTemplate) return <TemplateReview template={reviewTemplate} onBack={() => setReviewTemplate(null)} onContinue={(profile) => {
+  if (section === 'profiles' && reviewTemplate) return <TemplateReview template={reviewTemplate} onBack={() => setReviewTemplate(null)} onContinue={(profile) => {
     setProfileDraft(profile); setDraftTemplate(reviewTemplate); setProfileMessage(''); setReviewTemplate(null); setChoosingTemplate(false)
   }} />
-  if (choosingTemplate) return <TemplatePicker onBack={() => setChoosingTemplate(false)} onReview={setReviewTemplate} onChoose={(template) => {
+  if (section === 'profiles' && choosingTemplate) return <TemplatePicker onBack={() => setChoosingTemplate(false)} onReview={setReviewTemplate} onChoose={(template) => {
     setProfileDraft(profileFromTemplate(template)); setDraftTemplate(template); setProfileMessage(''); setChoosingTemplate(false)
   }} />
 
   return <div className="fixtures-page">
-    <SectionHeading kicker="RIG CONFIGURATION" title="Fixtures" description="Define fixture channel maps, organize groups, and patch your active rig. Collapse sections you rarely change; StageGlow remembers which are open on this device." />
+    <SectionHeading kicker="RIG CONFIGURATION" title={section === 'profiles' ? 'Profiles & groups' : 'Loadouts & patch'} description={section === 'profiles' ? 'Define fixture channel maps and reusable groups.' : 'Select the active loadout and patch its fixtures. Switching loadouts changes the active patch.'} />
 
-    <div className="inventory-overview">
-      <div><strong>Active loadout: {config.loadouts.find((loadout) => loadout.id === config.activeLoadoutId)?.name ?? 'None'}</strong>
-        <p>Prepare profiles and groups, then patch the active loadout. Patch editing is locked while USB output is enabled; disable USB on Output before editing.</p></div>
-      <ol><li>Profiles &amp; templates</li><li>Groups</li><li>Loadouts &amp; patch</li><li>Output &amp; backup</li></ol>
-    </div>
-    <div className="inventory-warning"><strong>Check fixed and blackout values against the actual fixture’s DMX chart.</strong> Zero is not necessarily safe. Templates, defaults and configuration validation do not verify a physical fixture.</div>
-
-    <Panel id="fixtures-profiles" kicker="01 / CHANNEL MAPS" title="Profiles & templates" defaultCollapsed={config.profiles.length > 0}
+    <div hidden={section !== 'profiles'}>
+    <div className="fixture-workspace">
+    <Panel id="fixtures-profiles" className="fixture-library" kicker="01 / CHANNEL MAPS" title="Profiles & templates"
       summary={`${config.profiles.length} profile${config.profiles.length === 1 ? '' : 's'}`}
       action={<div className="button-row"><button className="button" onClick={() => setChoosingTemplate(true)}>Choose template</button><button className="button primary" onClick={() => {
         setProfileDraft(makeTemplate('Custom fixture', ['white'])); setDraftTemplate(null); setProfileMessage('')
@@ -537,16 +534,16 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
       help={<><p>Create a custom profile without a template, or choose a fixture template such as White spot (1ch) or Equinox Fusion 50 MKIII (9ch).</p><p><strong>Templates are starting points, not proof of fixture compatibility.</strong> Confirm channel order, shutter behavior, and safe values against the fixture manual before physical output.</p></>}>
       <div className="profile-grid">
         {config.profiles.length === 0 && <div className="empty-state">No profiles saved. Create a custom profile or choose a template to begin.</div>}
-        {config.profiles.map((profile) => <article className="profile-card" key={profile.id}>
+        {config.profiles.map((profile) => <article className={`profile-card fixture-profile-card ${profileDraft?.id === profile.id ? 'is-editing' : ''}`} key={profile.id}>
           <div className="card-title-row"><div><h3>{profile.name}</h3><span className="subtle">{profile.footprint} channels</span></div><span className="profile-tag">{hasMovement(profile) ? (profile.channels.some((channel) => channel.kind === 'red') ? 'MOVING RGB' : 'MOVING WHITE') : profile.channels.some((channel) => channel.kind === 'red') ? 'RGB PROFILE' : 'WHITE PROFILE'}</span></div>
+          {profileDraft?.id === profile.id && <p className="fixture-editing-state">EDITING</p>}
           <div className="channel-chips">{profile.channels.slice().sort((a, b) => a.offset - b.offset).map((channel) => <span className={`channel-chip ${channel.kind}`} key={channel.offset}><b>{channel.offset}</b> {channel.kind === 'fixed' ? `fixed ${channel.value}` : channel.kind}</span>)}</div>
           <div className="card-actions"><button className="text-button" onClick={() => { setProfileDraft(structuredClone(profile)); setDraftTemplate(null); setProfileMessage('') }}>Edit map</button><button className="text-button danger-text" onClick={() => deleteProfile(profile)}>Delete</button></div>
         </article>)}
       </div>
     </Panel>
-      {profileDraft && <div className="panel editor-box">
+      {profileDraft ? <section className="panel fixture-profile-editor" aria-label="Profile editor">
         <div className="editor-title"><div><div className="section-kicker">PROFILE EDITOR</div><h3>{config.profiles.some((item) => item.id === profileDraft.id) ? 'Edit profile' : 'New fixture profile'}</h3></div><button className="text-button" onClick={() => setProfileDraft(null)}>Cancel</button></div>
-        {!config.profiles.some((item) => item.id === profileDraft.id) && <div className="template-warning">Confirm channel order, shutter behavior, and safe values against the fixture manual before use. For a one-channel spot, map its intensity channel as <strong>white</strong>.</div>}
         {draftTemplate?.name === 'Equinox Fusion 50 MKIII (9ch)' && <div className="template-warning">The Fusion 50 MKIII 9ch template maps CH1 Pan, CH2 Tilt, CH3 Dimmer, CH4-7 RGBW, CH8 speed (preset to 255), and CH9 reset (held at 0, outside the reset range). Confirm the speed setting and reset range in the manual before enabling output.</div>}
         {draftTemplate?.source && <div className="template-warning"><strong>Unverified QLC+ import:</strong> {draftTemplate.name}. Repeated colour channels are linked. Verify every channel and the exact mode against the fixture manual before using physical output.
           <div>QLC+ channels: {(draftTemplate.reviewChannels?.map((channel) => channel.name) ?? draftTemplate.channelNames)?.map((name, index) => `${profileDraft.channels[index]?.offset ?? index}: ${name}`).join('; ')}</div></div>}
@@ -562,7 +559,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
             } else setProfileDraft({ ...profileDraft, footprint })
           }, { type: 'number', min: 1, max: 512 })}
         </div>
-        <div className="inventory-warning"><strong>Before setting fixed or blackout values:</strong> check every value against the actual fixture’s DMX chart for its selected mode. Zero is not necessarily safe; use the values required by that fixture.</div>
+        <p className="fixture-safety-note"><strong>Check fixed and blackout values against the fixture’s DMX chart.</strong> Zero is not necessarily safe. Configuration validation does not verify physical fixtures.</p>
         <div className="channel-editor">
           <div className="channel-editor-head"><span>OFFSET</span><span>FUNCTION</span><span>SAFE VALUE</span><span>BLACKOUT VALUE</span></div>
           {profileDraft.channels.map((channel, index) => <div className="channel-editor-row" key={index}>
@@ -586,9 +583,14 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
         </div>
         {profileMessage && <p className="inline-error">{profileMessage}</p>}
         <div className="editor-footer"><button className="button primary" onClick={saveProfile}>Apply profile</button><span>Changes are staged until applied and then autosaved.</span></div>
-      </div>}
+      </section> : <section className="panel fixture-profile-editor fixture-editor-empty" aria-label="Profile editor">
+        <div className="section-kicker">PROFILE EDITOR</div>
+        <h2>Fixture channel mapping</h2>
+        <p>Choose Edit map in the profile library, create a custom profile, or start with a template.</p>
+        <p>Check channel functions and safe values against the fixture’s DMX chart before physical output.</p>
+      </section>}
+    </div>
 
-    <div className="inventory-sections">
       <Panel id="fixtures-groups" kicker="02 / REUSABLE IDENTITIES" title="Groups" help="Reusable groups targeted by your moods, such as Front, Back or Floor. Moods set colour and intensity per group."
         summary={config.groups.map((group) => group.name).join(', ') || 'No groups'}>
         <div className="group-list">
@@ -601,8 +603,11 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
         </div>
         <form className="inline-form" onSubmit={addGroup}><input aria-label="New group name" placeholder="e.g. Front" value={groupName} onChange={(event) => setGroupName(event.target.value)} /><button className="button small" type="submit">Add group</button></form>
       </Panel>
+    </div>
 
-      <Panel id="fixtures-loadout" kicker="03 / RIG PATCH" title="Loadouts & patch" help="A loadout is the fixtures patched for one venue or rig. Addresses run from 1 to 512; overlapping addresses are rejected. Duplicate a loadout to adapt it for another stage."
+    <div hidden={section !== 'loadouts'}>
+      <div className="fixture-workspace">
+      <Panel id="fixtures-loadout" className="fixture-library" kicker="03 / RIG PATCH" title="Loadouts & patch" help="A loadout is the fixtures patched for one venue or rig. Addresses run from 1 to 512; overlapping addresses are rejected. Duplicate a loadout to adapt it for another stage."
         summary={currentLoadout ? `${currentLoadout.name} - ${currentLoadout.fixtures.length} fixtures` : 'No loadout'}>
         <p className="inventory-guidance"><strong>Selecting another loadout changes the active patch immediately.</strong> Creating or duplicating a loadout also makes it active. Make this choice with USB disabled and check the intended rig before output.</p>
         <div className="loadout-picker">
@@ -623,13 +628,16 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
             <tbody>{currentLoadout.fixtures.map((fixture) => {
               const profile = config.profiles.find((item) => item.id === fixture.profileId)
               const group = config.groups.find((item) => item.id === fixture.groupId)
-              return <tr key={fixture.id}><td>{fixture.name}</td><td>{profile?.name ?? 'Missing profile'}</td><td>{fixture.startAddress}{profile ? `-${fixture.startAddress + profile.footprint - 1}` : ''}</td><td>{group?.name ?? 'Missing group'}</td><td><button className="text-button" onClick={() => setFixtureDraft({ ...fixture })}>Edit</button><button className="text-button danger-text" onClick={() => removeFixture(fixture)}>Remove</button></td></tr>
+              return <tr key={fixture.id} className={fixtureDraft?.id === fixture.id ? 'fixture-row-editing' : ''}><td>{fixture.name}{fixtureDraft?.id === fixture.id && <span className="fixture-editing-state"> / EDITING</span>}</td><td>{profile?.name ?? 'Missing profile'}</td><td>{fixture.startAddress}{profile ? `-${fixture.startAddress + profile.footprint - 1}` : ''}</td><td>{group?.name ?? 'Missing group'}</td><td><button className="text-button" aria-label={`Edit fixture ${fixture.name}`} onClick={() => setFixtureDraft({ ...fixture })}>Edit</button><button className="text-button danger-text" aria-label={`Remove fixture ${fixture.name}`} onClick={() => removeFixture(fixture)}>Remove</button></td></tr>
             })}</tbody></table>
             {currentLoadout.fixtures.length === 0 && <div className="empty-state">This loadout has no fixtures.</div>}
           </div>
           <p className="inventory-guidance">To patch a fixture, first create a profile and a group. The new fixture starts with the first available profile and group and address 1; review all three before applying.</p>
           <button className="button secondary add-fixture" onClick={() => setFixtureDraft({ id: makeId(), name: '', profileId: config.profiles[0]?.id ?? '', startAddress: 1, groupId: config.groups[0]?.id ?? '' })}>+ Add fixture</button>
-          {fixtureDraft && <form className="editor-box fixture-editor" onSubmit={saveFixture}>
+        </>}
+        {!currentLoadout && config.loadouts.length === 0 && <div className="empty-state">Create your first loadout above.</div>}
+      </Panel>
+          {currentLoadout && fixtureDraft ? <form className="panel fixture-patch-editor" aria-label="Fixture patch editor" onSubmit={saveFixture}>
             <div className="editor-title"><div><div className="section-kicker">PATCH FIXTURE</div><h3>{currentLoadout.fixtures.some((item) => item.id === fixtureDraft.id) ? 'Edit fixture' : 'Add fixture'}</h3></div><button type="button" className="text-button" onClick={() => setFixtureDraft(null)}>Cancel</button></div>
             <div className="form-grid two">
               {input('Fixture name', fixtureDraft.name, (name) => setFixtureDraft({ ...fixtureDraft, name }))}
@@ -658,11 +666,13 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
               </div>
             </>}
             <div className="editor-footer"><button className="button primary" type="submit">Apply fixture</button><span>Address conflicts and invalid references are rejected.</span></div>
-          </form>}
-        </>}
-        {!currentLoadout && config.loadouts.length === 0 && <div className="empty-state">Create your first loadout above.</div>}
-      </Panel>
-    </div>
+          </form> : <section className="panel fixture-patch-editor fixture-editor-empty" aria-label="Fixture patch editor">
+            <div className="section-kicker">PATCH FIXTURE</div>
+            <h2>Fixture setup</h2>
+            <p>Create or select a loadout, then add a fixture or edit one in its patch.</p>
+            <p>Review its profile, group, address and movement limits before applying.</p>
+          </section>}
+      </div>
     <Panel id="fixtures-commissioning" kicker="04 / HANDOFF" title="Commissioning & backup" summary="Manual checklist">
       <p className="inventory-guidance">Manual checklist only: this does not certify the rig or test a fixture. Complete it with a technician and an independent physical stop available.</p>
       <ol className="inventory-checklist">
@@ -672,6 +682,7 @@ function Fixtures({ config, onUpdate, onNotice }: { config: Config; onUpdate: (n
         <li>Export a backup from Output after saving. Backups exclude machine-local output settings; restoring returns to simulation and the interface and port must be configured again.</li>
       </ol>
     </Panel>
+    </div>
   </div>
 }
 

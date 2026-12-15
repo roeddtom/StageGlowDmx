@@ -1,8 +1,12 @@
 .mood-output-notice {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  margin: 0 0 12px;
+  color: var(--muted);
   line-height: 1.5;
+}
+
+.mood-output-notice.is-warning {
+  color: var(--danger);
+  font-weight: 700;
 }
 
 .mood-organization summary, .mood-advanced summary {
@@ -22,10 +26,80 @@
   min-width: 0;
 }
 
-@media (min-width: 1100px) {
+.mood-library-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.mood-library-card {
+  background: #1b2220;
+  transition: border-color .15s, background .15s;
+}
+
+.mood-library-card.is-editing {
+  border-color: var(--mint);
+  background: #1d2b24;
+  box-shadow: inset 3px 0 var(--mint);
+}
+
+.mood-library-card h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mood-card-state {
+  margin: 8px 0 0;
+  color: #a9dec4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.mood-library-card .subtle {
+  display: block;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mood-library-card .button-row {
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.mood-library-card .text-button {
+  min-height: 44px;
+}
+
+.mood-editor h2 {
+  margin: 6px 0 0;
+}
+
+.mood-editor-empty p {
+  max-width: 40ch;
+  margin: 14px 0 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mood-editor > h3 {
+  margin-top: 24px;
+}
+
+.mood-editor .mood-group {
+  background: #1b2220;
+}
+
+.mood-editor .editor-footer {
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 900px) {
   .moods-page-editing {
     display: grid;
-    grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.2fr);
     gap: 16px;
     align-items: start;
   }
@@ -35,7 +109,22 @@
     grid-column: 1 / -1;
   }
 
-  .moods-page-editing .mood-library .profile-grid {
-    grid-template-columns: 1fr;
+  .mood-library .mood-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mood-library .mood-filters > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 620px) {
+  .mood-library .mood-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mood-editor .editor-title {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 }

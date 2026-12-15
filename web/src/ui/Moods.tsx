@@ -52,6 +52,7 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
   const fixedDraft = baseDraft || effectDraft
   const activeEffect = moods.find((mood) => mood.id === runtime?.activeEffectId)
   const hardware = runtime?.outputEnabled === true
+  const outputWarning = !runtime || runtime.output.state === 'fault'
   const loadout = config.loadouts.find((item) => item.id === config.activeLoadoutId)
   const movingGroups = new Set(loadout?.fixtures.filter((fixture) => hasMovement(config.profiles.find((profile) => profile.id === fixture.profileId))).map((fixture) => fixture.groupId) ?? [])
   const wheelGroups = new Set(loadout?.fixtures.filter((fixture) => hasPilotWheels(config.profiles.find((profile) => profile.id === fixture.profileId))).map((fixture) => fixture.groupId) ?? [])
@@ -116,7 +117,7 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
     else onNotice('Tap again to set the global tempo.')
   }
 
-  return <div className={`moods-page ${draft ? 'moods-page-editing' : ''}`}>
+  return <div className="moods-page moods-page-editing">
     <Heading page kicker="DESIGN WORKSPACE" title="Mood library & design" help={<p>Keep front lights steady while other groups glide through a palette. {!runtime ? 'Output state is unknown; real fixtures may still be lit.' : hardware ? 'Controls now affect real fixtures through USB.' : 'USB is disabled; mood controls affect software only.'}</p>}
       action={<div className="button-row">
         <button className="button" onClick={() => openDraft(makeMood(config.groups, true))}>Starter mood</button>
@@ -126,17 +127,18 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
 
     <Panel id="moods-list" className="mood-library" kicker="LIBRARY" title="Your moods" summary={`${moods.length} mood${moods.length === 1 ? '' : 's'}`}
       help="Choose one static Base and one Atmosphere. One temporary Effect can override selected groups, then return to the still-running moods underneath. Effects never release blackout. Held effects stop after 30 seconds if a release is lost.">
-      <p className="mood-output-notice" role="status">{!runtime ? 'Output state unknown. Lights may still be on; library controls are not an isolated preview.' : runtime.output.state === 'fault' ? 'Output fault. Lights may still be on; use the physical backup and contact the technician. Library controls are not an isolated preview.' : hardware ? 'Live USB control: selecting a mood or running an effect can affect real lights. Selecting a mood here does not release blackout.' : 'Simulation control: USB output is disabled. Selecting a mood changes the running simulation, not an isolated draft preview.'}</p>
+      <p className={`mood-output-notice ${outputWarning ? 'is-warning' : ''}`} role="status">{!runtime ? 'Output state unknown. Lights may still be on; library controls are not an isolated preview.' : runtime.output.state === 'fault' ? 'Output fault. Lights may still be on; use the physical backup and contact the technician. Library controls are not an isolated preview.' : hardware ? 'Live USB control: selecting a mood or running an effect can affect real lights. Selecting a mood here does not release blackout.' : 'Simulation control: USB output is disabled. Selecting a mood changes the running simulation, not an isolated draft preview.'}</p>
       <div className="form-grid three mood-filters">
         <label className="field">Search moods<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or tag" /></label>
         <label className="field">Tag<select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}><option value="">All tags</option>{tags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}</select></label>
         <label className="field">Loadout<select value={loadoutFilter} onChange={(event) => setLoadoutFilter(event.target.value)}><option value="">All loadouts</option>{config.loadouts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       </div>
-      <div className="profile-grid">
+      <div className="profile-grid mood-library-list">
         {moods.length === 0 && <p className="empty-state">No moods yet. Create a starter mood after defining fixture groups.</p>}
         {moods.length > 0 && filteredMoods.length === 0 && <p className="empty-state">No moods match these filters.</p>}
-        {filteredMoods.map((mood) => <article className={`profile-card ${active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id ? 'selected-mood' : ''}`} key={mood.id}>
-          <div className="card-title-row"><h3>{mood.name}</h3><span className="profile-tag">{mood.type === 'base' ? 'BASE' : mood.type === 'effect' ? 'EFFECT' : 'ATMOSPHERE'}{active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id ? ' / SELECTED' : ''}</span></div>
+        {filteredMoods.map((mood) => <article className={`profile-card mood-library-card ${draft?.id === mood.id ? 'is-editing' : ''}`} key={mood.id}>
+          <div className="card-title-row"><h3>{mood.name}</h3><span className="profile-tag">{mood.type === 'base' ? 'BASE' : mood.type === 'effect' ? 'EFFECT' : 'ATMOSPHERE'}</span></div>
+          {(active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id || draft?.id === mood.id) && <p className="mood-card-state">{draft?.id === mood.id ? 'EDITING' : ''}{draft?.id === mood.id && (active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id) ? ' / ' : ''}{active?.id === mood.id || activeBase?.id === mood.id || activeEffect?.id === mood.id ? 'SELECTED FOR OUTPUT' : ''}</p>}
           <p className="subtle">{mood.type === 'effect' ? `${mood.effect?.pattern} / ${mood.effect?.activation}` : mood.type === 'base' ? 'Static lighting' : `Every ${mood.beatsPerChange} beats`} | {mood.crossfadeSeconds}s {mood.type === 'effect' ? 'release' : 'crossfade'} | {mood.groups.length} groups</p>
           {(mood.tags?.length || mood.loadoutIds?.length) ? <p className="subtle">{mood.tags?.join(', ')}{mood.tags?.length && mood.loadoutIds?.length ? ' | ' : ''}{mood.loadoutIds?.map((id) => config.loadouts.find((item) => item.id === id)?.name).filter(Boolean).join(', ')}</p> : null}
           <div className="palette-swatches" aria-label={`${mood.name} palette`}>{mood.groups.flatMap((group) => group.palette.map((color, i) => <span key={`${group.groupId}-${i}`} style={{ backgroundColor: color }} title={color} />))}</div>
@@ -158,8 +160,8 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
       </div>
     </Panel>
 
-    {draft && <section className="panel mood-editor">
-      <div className="editor-title"><div><div className="section-kicker">UNAPPLIED DRAFT</div><h2>{draft.name || 'Untitled mood'}</h2></div><button className="text-button" onClick={cancelDraft}>Cancel mood edits</button></div>
+    {draft ? <section className="panel mood-editor" aria-label="Mood editor">
+      <div className="editor-title"><div><div className="section-kicker">MOOD EDITOR / UNAPPLIED DRAFT</div><h2>{draft.name || 'Untitled mood'}</h2></div><button className="text-button" onClick={cancelDraft}>Cancel mood edits</button></div>
       <p className="subtle" role="status">{dirty ? 'Unapplied changes' : 'No unapplied changes'} · Editing does not change the running output.</p>
       <details className="mood-organization">
         <summary>Tags &amp; loadout associations</summary>
@@ -276,13 +278,17 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
       {error && <p className="inline-error" role="alert">{error}</p>}
       {effectDraft && visible && <><h3>Isolated effect preview</h3><p className="subtle">This preview does not change live lighting. Other mood controls operate the running output.</p><EffectPreview key={draft.id} config={config} mood={draft} runtime={runtime} /></>}
       <div className="editor-footer"><button className="button primary" onClick={apply}>Apply mood</button><span>Applying stages changes for autosave. Check the global save indicator for saving, saved or failed status.</span></div>
+    </section> : <section className="panel mood-editor mood-editor-empty" aria-label="Mood editor">
+      <div className="section-kicker">MOOD EDITOR</div>
+      <h2>Design a mood</h2>
+      <p>Choose Edit in the mood library or create a new mood. Editing does not change the running output.</p>
     </section>}
 
     <Panel id="moods-simulation" className="simulation-panel" kicker={!runtime ? 'OUTPUT STATE UNKNOWN' : hardware ? 'PHYSICAL USB OUTPUT / NO ART-NET' : 'RUNNING SIMULATION / NO ART-NET'} title={!runtime ? 'Mood output control' : hardware ? 'Live USB mood control' : 'Mood simulation control'}
       help="The server clock keeps advancing between browser visits. Selecting a mood while running crossfades smoothly. Values shown are generated output, not fixture feedback. Movement stays within each fixture's configured pan/tilt limits; blackout holds head position."
       action={<span className="disabled-chip">{!runtime ? 'OUTPUT UNKNOWN' : hardware ? 'USB ENABLED' : 'USB DISABLED'}</span>}
       summary={`${active?.name ?? 'No atmosphere'} / ${activeBase?.name ?? 'No base'}${runtime?.blackout ? ' / blackout' : ''}`}>
-      <p className="mood-output-notice">{!runtime ? 'Connection or output state unknown. Lights may still be on; use the physical backup and contact the technician.' : runtime.output.state === 'fault' ? 'Output fault. Lights may still be on; use the physical backup and contact the technician.' : hardware ? 'These controls affect physical output; this is not an isolated preview.' : 'These controls change the running software simulation; they do not preview an unapplied draft.'}</p>
+      <p className={`mood-output-notice ${outputWarning ? 'is-warning' : ''}`}>{!runtime ? 'Connection or output state unknown. Lights may still be on; use the physical backup and contact the technician.' : runtime.output.state === 'fault' ? 'Output fault. Lights may still be on; use the physical backup and contact the technician.' : hardware ? 'These controls affect physical output; this is not an isolated preview.' : 'These controls change the running software simulation; they do not preview an unapplied draft.'}</p>
       <p>Atmosphere: <strong>{active?.name ?? 'None'}</strong> | Base: <strong>{activeBase?.name ?? 'None'}</strong> | {runtime ? (runtime.blackout ? 'Generated blackout latched' : 'Mood running') : 'Output state unknown; lights may still be running'}</p>
       {activeEffect && <p role="status">Effect: <strong>{activeEffect.name}</strong> <button className="button small" onClick={() => void onCommand({ action: 'stop-effect' })}>Stop effect</button></p>}
       <div className="simulation-controls">
