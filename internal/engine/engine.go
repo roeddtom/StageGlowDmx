@@ -25,10 +25,15 @@ type position struct {
 	tilt float64
 }
 
+type lightKey struct {
+	id         string
+	projection bool
+}
+
 type moodLayer struct {
 	active      string
 	start       float64
-	fadeFrom    map[string]light
+	fadeFrom    map[lightKey]light
 	fadeAt      time.Time
 	fadeFor     float64
 	motionStart float64
@@ -52,18 +57,24 @@ type FixtureState struct {
 	Channels      []int   `json:"channels"`
 }
 
+type ProjectionColour struct {
+	GroupID string
+	Color   string
+}
+
 type State struct {
-	Blackout         bool           `json:"blackout"`
-	OutputEnabled    bool           `json:"outputEnabled"`
-	EngineStatus     string         `json:"engineStatus"`
-	ActiveMoodID     string         `json:"activeMoodId"`
-	ActiveBaseMoodID string         `json:"activeBaseMoodId"`
-	ActiveEffectID   string         `json:"activeEffectId"`
-	BPM              float64        `json:"bpm"`
-	BeatPosition     float64        `json:"beatPosition"`
-	Master           float64        `json:"master"`
-	Fixtures         []FixtureState `json:"fixtures"`
-	DMX              [512]int       `json:"dmx"`
+	Blackout          bool               `json:"blackout"`
+	OutputEnabled     bool               `json:"outputEnabled"`
+	EngineStatus      string             `json:"engineStatus"`
+	ActiveMoodID      string             `json:"activeMoodId"`
+	ActiveBaseMoodID  string             `json:"activeBaseMoodId"`
+	ActiveEffectID    string             `json:"activeEffectId"`
+	BPM               float64            `json:"bpm"`
+	BeatPosition      float64            `json:"beatPosition"`
+	Master            float64            `json:"master"`
+	Fixtures          []FixtureState     `json:"fixtures"`
+	DMX               [512]int           `json:"dmx"`
+	ProjectionColours []ProjectionColour `json:"-"`
 }
 
 type Engine struct {
@@ -258,6 +269,15 @@ func (e *Engine) State() State {
 		ActiveEffectID: e.effect.active,
 		BPM:            e.cfg.BPM, BeatPosition: e.beats, Master: e.master, Fixtures: []FixtureState{},
 	}
+	for _, group := range e.cfg.Groups {
+		value := values[projectionKey(group.ID)]
+		for i := range value.RGB {
+			value.RGB[i] *= e.master
+		}
+		if !e.blackout && value.coverage > 0 {
+			state.ProjectionColours = append(state.ProjectionColours, ProjectionColour{GroupID: group.ID, Color: colorHex(value.RGB)})
+		}
+	}
 	profiles := make(map[string]config.Profile, len(e.cfg.Profiles))
 	for _, profile := range e.cfg.Profiles {
 		profiles[profile.ID] = profile
@@ -268,7 +288,7 @@ func (e *Engine) State() State {
 		}
 		for _, fixture := range loadout.Fixtures {
 			profile := profiles[fixture.ProfileID]
-			value := values[fixture.ID]
+			value := values[lightKey{id: fixture.ID}]
 			currentPosition := e.positions[fixture.ID]
 			channels, unsupported := render(profile, value, e.master, e.blackout, currentPosition)
 			if config.Pilot150Wheels(profile) {
@@ -477,7 +497,7 @@ func (e *Engine) mood(id string) *config.Mood {
 	return nil
 }
 
-func (e *Engine) lights(now time.Time) map[string]light {
+func (e *Engine) lights(now time.Time) map[lightKey]light {
 	base := e.layerLights(e.base, now)
 	atmosphere := e.layerLights(e.atmosphere, now)
 	restore := fadeProgress(now, e.restoreAt, e.restoreFor)
@@ -488,6 +508,7 @@ func (e *Engine) lights(now time.Time) map[string]light {
 		}
 		value.Intensity = (value.Intensity + fallback.Intensity*(1-value.coverage)) * restore
 		value.UV = (value.UV + fallback.UV*(1-value.coverage)) * restore
+		value.coverage += fallback.coverage * (1 - value.coverage)
 		base[id] = value
 	}
 	e.applyEffect(base, now)
@@ -502,8 +523,8 @@ func fadeProgress(now time.Time, at time.Time, duration float64) float64 {
 	return t * t * (3 - 2*t)
 }
 
-func (e *Engine) layerLights(layer moodLayer, now time.Time) map[string]light {
-	result := make(map[string]light)
+func (e *Engine) layerLights(layer moodLayer, now time.Time) map[lightKey]light {
+	result := make(map[lightKey]light)
 	mood := e.mood(layer.active)
 	settings := make(map[string]config.MoodGroup)
 	segment, blend := uint64(0), 0.0
@@ -516,42 +537,52 @@ func (e *Engine) layerLights(layer moodLayer, now time.Time) map[string]light {
 		blend = glide(progress-math.Floor(progress), mood.Smoothness)
 	}
 	fade := fadeProgress(now, layer.fadeAt, layer.fadeFor)
+	renderFixture := func(id lightKey, groupID string) {
+		var value light
+		if group, ok := settings[groupID]; ok {
+			value.coverage = 1
+			key := mood.ID + "\x00" + id.id
+			position := 0.0
+			if group.ColorMode == "palette" {
+				position = lerp(e.random(key, segment, 0), e.random(key, segment+1, 0), blend)
+			}
+			color := palette(group.Palette, position)
+			if group.ColorMode == "palette" && mood.HueVariance > 0 {
+				shift := lerp(e.random(key, segment, 2), e.random(key, segment+1, 2), blend)
+				color = rotateHue(color, (2*shift-1)*mood.HueVariance)
+			}
+			intensity := lerp(group.IntensityMin, group.IntensityMax,
+				lerp(e.random(key, segment, 1), e.random(key, segment+1, 1), blend))
+			value.Intensity, value.UV = intensity, group.UV*intensity
+			for i := range color {
+				value.RGB[i] = color[i] * intensity
+			}
+		}
+		previous := layer.fadeFrom[id]
+		for i := range value.RGB {
+			value.RGB[i] = lerp(previous.RGB[i], value.RGB[i], fade)
+		}
+		value.Intensity = lerp(previous.Intensity, value.Intensity, fade)
+		value.UV = lerp(previous.UV, value.UV, fade)
+		value.coverage = lerp(previous.coverage, value.coverage, fade)
+		result[id] = value
+	}
+	for _, group := range e.cfg.Groups {
+		renderFixture(projectionKey(group.ID), group.ID)
+	}
 	for _, loadout := range e.cfg.Loadouts {
 		if loadout.ID != e.cfg.ActiveLoadoutID {
 			continue
 		}
 		for _, fixture := range loadout.Fixtures {
-			var value light
-			if group, ok := settings[fixture.GroupID]; ok {
-				value.coverage = 1
-				key := mood.ID + "\x00" + fixture.ID
-				position := 0.0
-				if group.ColorMode == "palette" {
-					position = lerp(e.random(key, segment, 0), e.random(key, segment+1, 0), blend)
-				}
-				color := palette(group.Palette, position)
-				if group.ColorMode == "palette" && mood.HueVariance > 0 {
-					shift := lerp(e.random(key, segment, 2), e.random(key, segment+1, 2), blend)
-					color = rotateHue(color, (2*shift-1)*mood.HueVariance)
-				}
-				intensity := lerp(group.IntensityMin, group.IntensityMax,
-					lerp(e.random(key, segment, 1), e.random(key, segment+1, 1), blend))
-				value.Intensity, value.UV = intensity, group.UV*intensity
-				for i := range color {
-					value.RGB[i] = color[i] * intensity
-				}
-			}
-			previous := layer.fadeFrom[fixture.ID]
-			for i := range value.RGB {
-				value.RGB[i] = lerp(previous.RGB[i], value.RGB[i], fade)
-			}
-			value.Intensity = lerp(previous.Intensity, value.Intensity, fade)
-			value.UV = lerp(previous.UV, value.UV, fade)
-			value.coverage = lerp(previous.coverage, value.coverage, fade)
-			result[fixture.ID] = value
+			renderFixture(lightKey{id: fixture.ID}, fixture.GroupID)
 		}
 	}
 	return result
+}
+
+func projectionKey(groupID string) lightKey {
+	return lightKey{id: "\x00projection:" + groupID, projection: true}
 }
 
 // Hashing segment targets avoids catch-up loops and makes output independent of

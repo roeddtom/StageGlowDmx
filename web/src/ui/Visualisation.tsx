@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPaletteSmoother, drawVisualisation, validProjectionState, type ProjectionState } from './projection-renderer'
+import { createPaletteInterpolator, drawVisualisation, validProjectionState, type ProjectionState } from './projection-renderer'
 import './visualisation.css'
 
 export function Visualisation() {
@@ -14,7 +14,7 @@ export function Visualisation() {
     let lastFrame = 0
     let imageID = ''
     let picture: HTMLImageElement | undefined
-    const smoothPalette = createPaletteSmoother()
+    const palette = createPaletteInterpolator()
     const softened = document.createElement('canvas')
     const abort = new AbortController()
     const poll = async () => {
@@ -23,7 +23,11 @@ export function Visualisation() {
         if (!response.ok) throw new Error('Projection state unavailable')
         const state: unknown = await response.json()
         if (!validProjectionState(state)) throw new Error('Invalid projection state')
-        if (active) latest.current = { state, received: performance.now() }
+        if (active) {
+          const received = performance.now()
+          palette.update(state.colours, received)
+          latest.current = { state, received }
+        }
       } catch {
         if (active) latest.current = null
       } finally {
@@ -33,7 +37,6 @@ export function Visualisation() {
     const render = (now: number) => {
       frame = requestAnimationFrame(render)
       if (now - lastFrame < 1000 / 30) return
-      const elapsed = now - lastFrame
       lastFrame = now
       const element = canvas.current
       const ctx = element?.getContext('2d')
@@ -46,7 +49,7 @@ export function Visualisation() {
       }
       const current = latest.current
       if (!current || now - current.received > 2000) {
-        smoothPalette([], elapsed)
+        palette.update([], now)
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height)
         return
       }
@@ -60,7 +63,7 @@ export function Visualisation() {
         }
       }
       const beat = current.state.beatPosition + (now - current.received) * current.state.bpm / 60000
-      const colours = smoothPalette(current.state.colours, elapsed)
+      const colours = palette.colours(now)
       const state = { ...current.state, colours }
       if (state.blackout || state.look === 'blank' || state.look === 'image' || !colours.length) {
         drawVisualisation(ctx, width, height, state, beat, picture)
@@ -78,8 +81,9 @@ export function Visualisation() {
       }
       drawVisualisation(softContext, softWidth, softHeight, state, beat)
       ctx.save()
-      ctx.filter = `blur(${Math.max(1, Math.min(width, height) * 0.005)}px)`
-      const margin = Math.min(width, height) * 0.02
+      const blur = Math.max(1, Math.min(width, height) * (state.look === 'flow' ? 0.02 : 0.005))
+      ctx.filter = `blur(${blur}px)`
+      const margin = blur * 4
       ctx.drawImage(softened, -margin, -margin, width + 2 * margin, height + 2 * margin)
       ctx.restore()
     }

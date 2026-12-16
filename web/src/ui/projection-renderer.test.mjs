@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPaletteSmoother, drawVisualisation, validProjectionState } from './projection-renderer.ts'
+import { createPaletteInterpolator, drawVisualisation, validProjectionState } from './projection-renderer.ts'
 
 function canvas() {
   const calls = []
@@ -30,7 +30,7 @@ describe('projection renderer', () => {
     assert.ok(first.calls.some(call => call[0] === 'stop' && call[2] === '#ff4000'))
     assert.ok(first.calls.some(call => call[0] === 'stop' && call[2] === '#0080ff'))
     assert.ok(first.calls.filter(call => call[0] === 'rect').length >= 2)
-    assert.ok(first.calls.filter(call => call[0] === 'move').length >= 40)
+    assert.equal(first.calls.filter(call => call[0] === 'move').length, 9)
     assert.notDeepEqual(first.calls.find(call => call[0] === 'move'), later.calls.find(call => call[0] === 'move'))
   })
 
@@ -59,16 +59,17 @@ describe('projection renderer', () => {
     }
   })
 
-  it('eases live colour changes without delaying the initial palette', () => {
-    const smooth = createPaletteSmoother()
-    assert.deepEqual(smooth(['#ff0000'], 30), ['#ff0000'])
-    const changing = smooth(['#0000ff'], 100)
-    assert.notDeepEqual(changing, ['#ff0000'])
-    assert.notDeepEqual(changing, ['#0000ff'])
-    for (let i = 0; i < 200; i++) smooth(['#0000ff'], 100)
-    assert.deepEqual(smooth(['#0000ff'], 100), ['#0000ff'])
-    assert.deepEqual(smooth([], 30), [])
-    assert.deepEqual(smooth(['#00ff00'], 30), ['#00ff00'])
+  it('interpolates between live samples without adding a slow fade', () => {
+    const palette = createPaletteInterpolator()
+    palette.update(['#ff0000'], 0)
+    assert.deepEqual(palette.colours(0), ['#ff0000'])
+    palette.update(['#0000ff'], 200)
+    assert.deepEqual(palette.colours(300), ['#800080'])
+    assert.deepEqual(palette.colours(400), ['#0000ff'])
+    palette.update([], 400)
+    assert.deepEqual(palette.colours(400), [])
+    palette.update(['#00ff00'], 500)
+    assert.deepEqual(palette.colours(500), ['#00ff00'])
   })
 
   it('keeps blackout, blank and unavailable pictures black', () => {

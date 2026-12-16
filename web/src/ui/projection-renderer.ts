@@ -27,18 +27,24 @@ function tint(colour: string, target: number, amount: number): string {
   return `#${channels.join('')}`
 }
 
-export function createPaletteSmoother() {
-  let channels: number[][] = []
-  return (target: string[], elapsed: number): string[] => {
-    if (!target.length) { channels = []; return [] }
-    const factor = 1 - Math.exp(-Math.max(0, Math.min(elapsed, 1000)) / 1200)
-    const previous = channels
-    channels = target.map((colour, i) => {
-      const desired = [1, 3, 5].map(offset => parseInt(colour.slice(offset, offset + 2), 16))
-      const start = previous[i % previous.length]
-      return desired.map((value, channel) => start ? start[channel] + (value - start[channel]) * factor : value)
-    })
-    return channels.map(colour => `#${colour.map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}`)
+export function createPaletteInterpolator() {
+  let from: number[][] = [], target: number[][] = [], started = 0
+  const sample = (now: number) => {
+    const fraction = Math.max(0, Math.min(1, (now - started) / 200))
+    return target.map((colour, i) => colour.map((channel, j) => {
+      const previous = from[i % from.length]
+      return previous ? previous[j] + (channel - previous[j]) * fraction : channel
+    }))
+  }
+  return {
+    update(colours: string[], now: number) {
+      from = sample(now)
+      target = colours.map(colour => [1, 3, 5].map(offset => parseInt(colour.slice(offset, offset + 2), 16)))
+      started = now
+    },
+    colours(now: number) {
+      return sample(now).map(colour => `#${colour.map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}`)
+    },
   }
 }
 
@@ -56,11 +62,9 @@ function oilShape(ctx: CanvasRenderingContext2D, x: number, y: number, rx: numbe
 }
 
 function oilProjection(ctx: CanvasRenderingContext2D, width: number, height: number, colours: string[], beat: number) {
-  const unit = Math.min(width, height)
   const phase = beat * Math.PI * 2 / 96
   const colour = (i: number) => colours[i % colours.length]
 
-  // Broad overlapping pools give the cellular details a continuously coloured surface.
   for (let i = 0; i < 9; i++) {
     const x = width * (0.5 + 0.52 * Math.cos(i * 2.4 + phase * (0.7 + i * 0.03)))
     const y = height * (0.5 + 0.52 * Math.sin(i * 1.7 + phase * (0.8 + i * 0.02)))
@@ -68,40 +72,13 @@ function oilProjection(ctx: CanvasRenderingContext2D, width: number, height: num
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius)
     gradient.addColorStop(0, tint(colour(i), 255, 0.12))
     gradient.addColorStop(0.7, colour(i))
-    gradient.addColorStop(1, tint(colour(i), 0, 0.2))
+    gradient.addColorStop(1, `${tint(colour(i), 0, 0.2)}00`)
     ctx.globalAlpha = 0.42
     ctx.fillStyle = gradient
     oilShape(ctx, x, y, radius, radius * 0.8, phase * 0.6, i * 1.7)
     ctx.fill()
   }
 
-  for (let i = 0; i < 40; i++) {
-    const seed = i * 2.399963
-    const x = width * (0.04 + 0.92 * ((i * 0.618034) % 1)) + unit * 0.045 * Math.sin(phase + seed)
-    const y = height * (0.04 + 0.92 * ((i * 0.414214) % 1)) + unit * 0.045 * Math.cos(phase * 0.8 + seed)
-    const radius = unit * (0.035 + 0.09 * ((i * 0.754878) % 1))
-    const rx = radius * (1.1 + 0.15 * Math.sin(seed))
-    const ry = radius * (0.85 + 0.15 * Math.cos(seed))
-    const base = colour(i + 1)
-    const gradient = ctx.createRadialGradient(x - rx * 0.2, y - ry * 0.25, 0, x, y, rx * 1.25)
-    gradient.addColorStop(0, tint(base, 255, 0.4))
-    gradient.addColorStop(0.48, tint(base, 255, 0.12))
-    gradient.addColorStop(0.82, base)
-    gradient.addColorStop(1, tint(base, 0, 0.45))
-    ctx.globalAlpha = 0.7
-    ctx.fillStyle = gradient
-    oilShape(ctx, x, y, rx, ry, phase, seed)
-    ctx.fill()
-    ctx.globalAlpha = 0.45
-    ctx.lineWidth = Math.max(1, unit * 0.0025)
-    ctx.strokeStyle = tint(base, 0, 0.55)
-    ctx.stroke()
-    ctx.globalAlpha = 0.35
-    ctx.strokeStyle = tint(base, 255, 0.6)
-    ctx.lineWidth = Math.max(0.7, unit * 0.0015)
-    oilShape(ctx, x, y, rx * 0.82, ry * 0.82, phase, seed)
-    ctx.stroke()
-  }
   ctx.globalAlpha = 1
 }
 

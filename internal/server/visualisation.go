@@ -45,27 +45,32 @@ func projectionState(cfg config.Config, state engine.State, status output.Status
 	} else if selected != nil && result.Look == "image" {
 		result.Image = selected.VisualisationImage
 	}
+	groups := make(map[string]bool)
+	if selected != nil {
+		for _, group := range selected.Groups {
+			groups[group.GroupID] = true
+		}
+	}
+	if effect != nil {
+		for _, group := range effect.Groups {
+			groups[group.GroupID] = true
+		}
+	}
 	seen := make(map[string]bool)
 	for _, fixture := range state.Fixtures {
 		if len(result.Colours) >= 8 {
 			break
 		}
-		if fixture.Color == "#000000" || seen[fixture.Color] {
+		if !groups[fixture.GroupID] || fixture.Color == "#000000" || seen[fixture.Color] {
 			continue
 		}
 		seen[fixture.Color] = true
 		result.Colours = append(result.Colours, fixture.Color)
 	}
 	if len(result.Colours) == 0 && selected != nil {
-		paletteMood := selected
-		if effect != nil && effect.Effect != nil && effect.Effect.OverrideColour {
-			paletteMood = effect
-		}
-		for _, group := range paletteMood.Groups {
-			for _, colour := range group.Palette {
-				if len(result.Colours) < 8 {
-					result.Colours = append(result.Colours, colour)
-				}
+		for _, colour := range state.ProjectionColours {
+			if groups[colour.GroupID] && len(result.Colours) < 8 {
+				result.Colours = append(result.Colours, colour.Color)
 			}
 		}
 	}
