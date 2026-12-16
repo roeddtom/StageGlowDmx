@@ -81,7 +81,7 @@ export function Visualisation() {
       }
       drawVisualisation(softContext, softWidth, softHeight, state, beat)
       ctx.save()
-      const blur = Math.max(1, Math.min(width, height) * (state.look === 'flow' ? 0.02 : 0.005))
+      const blur = Math.max(1, Math.min(width, height) * (state.look === 'flow' ? 0.01 : 0.005))
       ctx.filter = `blur(${blur}px)`
       const margin = blur * 4
       ctx.drawImage(softened, -margin, -margin, width + 2 * margin, height + 2 * margin)
