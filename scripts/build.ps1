@@ -8,11 +8,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 if ($GoPath) {
-    $goCommand = Get-Command $GoPath -CommandType Application -ErrorAction SilentlyContinue
+    $goCommand = Get-Command $GoPath -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 } else {
-    $goCommand = Get-Command go -CommandType Application -ErrorAction SilentlyContinue
+    $goCommand = Get-Command go -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $goCommand -and $env:ProgramFiles) {
-        $goCommand = Get-Command (Join-Path $env:ProgramFiles "Go\bin\go.exe") -CommandType Application -ErrorAction SilentlyContinue
+        $goCommand = Get-Command (Join-Path $env:ProgramFiles "Go\bin\go.exe") -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     }
 }
 if (-not $goCommand) {
