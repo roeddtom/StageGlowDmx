@@ -17,6 +17,7 @@ import (
 	"stageglowdmx/internal/config"
 	"stageglowdmx/internal/engine"
 	"stageglowdmx/internal/output"
+	"stageglowdmx/internal/version"
 )
 
 const MaxConfigBytes = 2 << 20
@@ -99,6 +100,10 @@ func newWithAudio(store *config.Store, frontend http.Handler, controller *output
 		case "/api/health":
 			if requireMethod(w, r, http.MethodGet) {
 				writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+			}
+		case "/api/version":
+			if requireMethod(w, r, http.MethodGet) {
+				writeJSON(w, http.StatusOK, map[string]string{"version": version.Version})
 			}
 		case "/api/state":
 			if requireMethod(w, r, http.MethodGet) {

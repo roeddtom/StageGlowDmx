@@ -2,7 +2,8 @@ param(
     [ValidateSet("host", "pi2", "windows")]
     [string]$Target = "host",
     [switch]$SkipInstall,
-    [string]$GoPath
+    [string]$GoPath,
+    [string]$Version
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,6 +28,19 @@ if ($Target -eq "pi2" -and -not (Get-Command tar.exe -CommandType Application -E
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
+    if (-not $Version) {
+        $Version = "0.1.0-dev"
+        if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
+            $revision = & git rev-parse --short=12 HEAD 2>$null
+            if ($LASTEXITCODE -eq 0 -and $revision -match '^[0-9a-f]+$') {
+                $Version += "+$revision"
+                $changes = & git status --porcelain --untracked-files=no 2>$null
+                if ($LASTEXITCODE -eq 0 -and $changes) { $Version += ".dirty" }
+            }
+        }
+    }
+    if ($Version -notmatch '^[0-9][0-9A-Za-z.+-]*$') { throw "Invalid version: $Version" }
+    Write-Host "StageGlow version: $Version"
     Push-Location (Join-Path $root "web")
     try {
         if (-not $SkipInstall) {
@@ -62,7 +76,7 @@ try {
             $binary = "stageglow.exe"
         }
         New-Item -ItemType Directory -Force -Path (Join-Path $root "build") | Out-Null
-        & $goExecutable build -trimpath -o (Join-Path $root "build\$binary") ./cmd/stageglow
+        & $goExecutable build -trimpath -ldflags "-X stageglowdmx/internal/version.Version=$Version" -o (Join-Path $root "build\$binary") ./cmd/stageglow
         if ($LASTEXITCODE -ne 0) { throw "Backend build failed." }
         if ($Target -eq "pi2" -or $Target -eq "windows") {
             $licenses = @(

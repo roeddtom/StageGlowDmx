@@ -49,6 +49,7 @@ const input = (label: string, value: string | number, onChange: (value: string) 
 export function App() {
   const [config, setConfig] = useState<Config | null>(null)
   const [runtime, setRuntime] = useState<RuntimeState | null>(null)
+  const [buildVersion, setBuildVersion] = useState('')
   const [backendConnected, setBackendConnected] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [reload, setReload] = useState(0)
@@ -80,6 +81,9 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false
+    void request<{ version: string }>('/api/version').then((result) => {
+      if (!cancelled) setBuildVersion(result.version)
+    }).catch(() => { if (!cancelled) setBuildVersion('') })
     setLoadError('')
     setConfig(null)
     Promise.all([
@@ -355,7 +359,7 @@ export function App() {
       </main>
 
       <footer className="footer">
-        <span>StageGlow local setup</span>
+        <span>StageGlow local setup{buildVersion && ` · ${buildVersion}`}</span>
         <span>{runtime ? (runtime.outputEnabled ? runtime.output.mode === 'eurolite-mk2' ? 'Eurolite MK2 USB output' : 'ENTTEC USB output' : 'Mood simulation') : 'Output state unknown'} | Art-Net disabled</span>
       </footer>
       {(saveError || notice) && (

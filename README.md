@@ -27,6 +27,13 @@ are kept in the extracted folder's `data` directory; retain it when updating.
 The launcher accepts connections only from the laptop. USB drivers may require
 separate installation, and physical output still needs commissioning.
 
+The setup footer shows the build version; `stageglow.exe -version` prints it
+without starting the server. Local builds use `0.1.0-dev` plus the Git revision
+(and `.dirty` for tracked changes). When a pull request is merged into `main`,
+GitHub Actions builds the merged commit and publishes the Windows ZIP as release
+`v0.1.<PR number>`. Tags must be unique; a rerun cannot replace an existing release.
+No release is created for a closed, unmerged pull request.
+
 ### Development build
 
 Install Go 1.27 or newer and Node.js 24 LTS or newer. On Windows, from this directory:
