@@ -133,6 +133,7 @@ type Mood struct {
 	LoadoutIDs         []string    `json:"loadoutIds,omitempty"`
 	Visualisation      string      `json:"visualisation,omitempty"`
 	VisualisationImage string      `json:"visualisationImage,omitempty"`
+	VisualisationVideo string      `json:"visualisationVideo,omitempty"`
 	BeatsPerChange     float64     `json:"beatsPerChange"`
 	Smoothness         float64     `json:"smoothness"`
 	HueVariance        float64     `json:"hueVariance,omitempty"`
@@ -329,7 +330,7 @@ func Decode(r io.Reader) (Config, error) {
 			if err := required(item, "id", "name", "beatsPerChange", "smoothness", "crossfadeSeconds", "groups"); err != nil {
 				return c, err
 			}
-			for _, field := range []string{"visualisation", "visualisationImage"} {
+			for _, field := range []string{"visualisation", "visualisationImage", "visualisationVideo"} {
 				if data, exists := item[field]; exists && bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
 					return c, invalid("%s must be a string", field)
 				}
@@ -624,12 +625,15 @@ func validateMoods(moods []Mood, groups map[string]bool) error {
 			return invalid("mood %q type must be atmosphere, base or effect", m.ID)
 		}
 		switch m.Visualisation {
-		case "", "flow", "aurora", "constellation", "ripples", "kaleidoscope", "waves", "background", "blank", "image":
+		case "", "flow", "aurora", "constellation", "ripples", "kaleidoscope", "waves", "background", "blank", "image", "video":
 		default:
 			return invalid("mood %q has an unsupported visualisation", m.ID)
 		}
 		if (m.VisualisationImage != "" && !visualisationImageID.MatchString(m.VisualisationImage)) || (m.Visualisation == "image" && m.VisualisationImage == "") {
 			return invalid("mood %q picture must reference an uploaded image", m.ID)
+		}
+		if (m.VisualisationVideo != "" && !visualisationImageID.MatchString(m.VisualisationVideo)) || (m.Visualisation == "video" && m.VisualisationVideo == "") {
+			return invalid("mood %q video must reference an uploaded video", m.ID)
 		}
 		if m.IsEffect() {
 			if m.Effect == nil {

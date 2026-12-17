@@ -194,6 +194,7 @@ func TestVisualisationPictureValidation(t *testing.T) {
 	if err := c.Validate(); err == nil {
 		t.Fatal("picture without image ID accepted")
 	}
+
 	c.Moods[0].VisualisationImage = strings.Repeat("a", 64)
 	data, err := json.Marshal(c)
 	if err != nil {

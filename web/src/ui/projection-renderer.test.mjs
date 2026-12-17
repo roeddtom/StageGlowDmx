@@ -79,5 +79,12 @@ describe('projection renderer', () => {
       assert.deepEqual(ctx.calls, [['rect', 0, 0, 800, 600]])
     }
     assert.equal(validProjectionState({ ...state, look: 'image', image: '../invalid' }), false)
+    assert.equal(validProjectionState({ ...state, look: 'video', video: '../invalid' }), false)
+    const ctx = canvas()
+    drawVisualisation(ctx, 800, 600, { ...state, look: 'video', video: 'a'.repeat(64) }, 0)
+    assert.deepEqual(ctx.calls, [['rect', 0, 0, 800, 600]])
+    const clip = { readyState: 2, videoWidth: 160, videoHeight: 90 }
+    drawVisualisation(ctx, 800, 600, { ...state, look: 'video', video: 'a'.repeat(64) }, 0, clip)
+    assert.ok(ctx.calls.some(call => call[0] === 'image' && call[1] === clip))
   })
 })

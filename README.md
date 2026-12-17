@@ -432,6 +432,15 @@ configured data directory), not in exported configuration backups. Copy that
 directory as well as importing the configuration to transfer a show to another
 host. Older releases cannot import backups containing visualisation settings.
 
+Choose **Video loop** to upload or reuse an MP4 clip (up to 100 MiB). Use
+H.264 video for broad browser compatibility; clips play muted and loop. If
+autoplay is blocked, move the pointer over the projection and select **Start
+video**. The projection is black during blackout, disconnection, or when a
+video cannot be played. Videos are stored separately under
+`data/visualisation-videos` and must be copied alongside configuration backups.
+Playback happens on the projection computer; test codec support and performance
+there before a show.
+
 For a separate projection computer, connect both devices to the same trusted
 LAN and open `http://HOST:8080/?view=visualisation`, replacing `HOST` with
 the StageGlow host's LAN IP address or `.local` hostname. When Show itself is

@@ -153,6 +153,17 @@ describe('configuration validation', () => {
     mood.visualisationImage = '../config.json'
     assert.ok(validateConfig(config).length)
   })
+  it('requires a valid video reference for video projection', () => {
+    const config = patchedRig()
+    const mood = makeMood(config.groups)
+    config.moods = [mood]
+    mood.visualisation = 'video'
+    assert.ok(validateConfig(config).length)
+    mood.visualisationVideo = 'a'.repeat(64)
+    assert.deepEqual(validateConfig(config), [])
+    mood.visualisationVideo = '../config.json'
+    assert.ok(validateConfig(config).length)
+  })
   it('recognizes only exact safe Pilot maps and validates wheel settings', () => {
     const config = patchedRig()
     const template = templates.find(item => item.name.startsWith('PR Lighting Pilot 150'))

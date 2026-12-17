@@ -46,7 +46,7 @@ export type PilotWheels = {
   speed: number
 }
 export const defaultPilotWheels = (): PilotWheels => ({ color: 'white', gobo: 'open', rotation: 'stopped', speed: 0 })
-export const visualisationLooks = ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'background', 'blank', 'image'] as const
+export const visualisationLooks = ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'background', 'blank', 'image', 'video'] as const
 export type VisualisationLook = (typeof visualisationLooks)[number]
 export type Mood = {
   id: string
@@ -56,6 +56,7 @@ export type Mood = {
   loadoutIds?: string[]
   visualisation?: VisualisationLook
   visualisationImage?: string
+  visualisationVideo?: string
   effect?: {
     pattern: 'swell' | 'accent' | 'solo' | 'pulse'
     activation: 'timed' | 'hold' | 'toggle'
@@ -515,11 +516,13 @@ export function validateConfig(input: unknown): string[] {
   if (Array.isArray(config.moods)) {
     uniqueIds(config.moods.filter(isRecord) as Mood[], 'Mood')
     for (const rawMood of config.moods) {
-      if (!checkShape(rawMood, 'Mood', ['id', 'name', 'beatsPerChange', 'smoothness', 'crossfadeSeconds', 'groups'], ['type', 'hueVariance', 'effect', 'tags', 'loadoutIds', 'visualisation', 'visualisationImage'])) continue
+      if (!checkShape(rawMood, 'Mood', ['id', 'name', 'beatsPerChange', 'smoothness', 'crossfadeSeconds', 'groups'], ['type', 'hueVariance', 'effect', 'tags', 'loadoutIds', 'visualisation', 'visualisationImage', 'visualisationVideo'])) continue
       const mood = rawMood as Mood
       if ('visualisation' in mood && !visualisationLooks.includes(mood.visualisation as VisualisationLook)) errors.push('Mood visualisation is unsupported.')
       if ((mood.visualisationImage !== undefined && (typeof mood.visualisationImage !== 'string' || !/^[a-f0-9]{64}$/.test(mood.visualisationImage))) ||
         (mood.visualisation === 'image' && !mood.visualisationImage)) errors.push('Select an uploaded picture for the visualisation.')
+      if ((mood.visualisationVideo !== undefined && (typeof mood.visualisationVideo !== 'string' || !/^[a-f0-9]{64}$/.test(mood.visualisationVideo))) ||
+        (mood.visualisation === 'video' && !mood.visualisationVideo)) errors.push('Select an uploaded video for the visualisation.')
       if ('tags' in mood && (!Array.isArray(mood.tags) || mood.tags.some((tag) => !isText(tag)) ||
         new Set(mood.tags.map((tag) => typeof tag === 'string' ? tag.trim().toLowerCase() : tag)).size !== mood.tags.length)) errors.push('Mood tags must be nonblank and unique.')
       if ('loadoutIds' in mood && (!Array.isArray(mood.loadoutIds) || mood.loadoutIds.some((id) => !loadoutIds.has(id)) ||

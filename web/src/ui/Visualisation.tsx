@@ -4,8 +4,10 @@ import './visualisation.css'
 
 export function Visualisation() {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
   const latest = useRef<{ state: ProjectionState; received: number } | null>(null)
   const [fullscreenError, setFullscreenError] = useState('')
+  const [videoError, setVideoError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -14,9 +16,21 @@ export function Visualisation() {
     let lastFrame = 0
     let imageID = ''
     let picture: HTMLImageElement | undefined
+    let videoID = ''
+    let video: HTMLVideoElement | undefined
     const palette = createPaletteInterpolator()
     const softened = document.createElement('canvas')
     const abort = new AbortController()
+    const clearVideo = () => {
+      if (video) {
+        video.pause()
+        video.removeAttribute('src')
+        video.load()
+      }
+      video = undefined
+      videoRef.current = null
+      videoID = ''
+    }
     const poll = async () => {
       try {
         const response = await fetch('/api/visualisation', { cache: 'no-store', signal: abort.signal })
@@ -49,6 +63,7 @@ export function Visualisation() {
       }
       const current = latest.current
       if (!current || now - current.received > 2000) {
+        if (video) { clearVideo(); setVideoError('') }
         palette.update([], now)
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height)
         return
@@ -62,11 +77,34 @@ export function Visualisation() {
           picture.src = `/api/visualisation/images/${imageID}`
         }
       }
+      const nextVideo = !current.state.blackout && current.state.look === 'video' ? current.state.video ?? '' : ''
+      if (nextVideo !== videoID) {
+        clearVideo()
+        setVideoError('')
+        if (nextVideo) {
+          videoID = nextVideo
+          const element = document.createElement('video')
+          video = element
+          videoRef.current = element
+          element.muted = true
+          element.defaultMuted = true
+          element.loop = true
+          element.playsInline = true
+          element.preload = 'auto'
+          element.onerror = () => {
+            if (active && video === element) setVideoError('Video unavailable or unsupported.')
+          }
+          element.src = `/api/visualisation/videos/${videoID}`
+          void element.play().catch(() => {
+            if (active && video === element) setVideoError('Video could not start automatically. Select Start video.')
+          })
+        }
+      }
       const beat = current.state.beatPosition + (now - current.received) * current.state.bpm / 60000
       const colours = palette.colours(now)
       const state = { ...current.state, colours }
-      if (state.blackout || state.look === 'blank' || state.look === 'image' || !colours.length) {
-        drawVisualisation(ctx, width, height, state, beat, picture)
+      if (state.blackout || state.look === 'blank' || state.look === 'image' || state.look === 'video' || !colours.length) {
+        drawVisualisation(ctx, width, height, state, beat, state.look === 'video' ? video : picture)
         return
       }
       const softWidth = Math.max(1, Math.round(width / 2))
@@ -89,7 +127,7 @@ export function Visualisation() {
     }
     void poll()
     frame = requestAnimationFrame(render)
-    return () => { active = false; abort.abort(); window.clearTimeout(timer); cancelAnimationFrame(frame) }
+    return () => { active = false; abort.abort(); window.clearTimeout(timer); cancelAnimationFrame(frame); clearVideo() }
   }, [])
 
   const fullscreen = async () => {
@@ -104,6 +142,9 @@ export function Visualisation() {
     <div className="projection-controls">
       <button type="button" onClick={() => void fullscreen()}>Fullscreen</button>
       {fullscreenError && <span role="alert">{fullscreenError}</span>}
+      {videoError && <><span role="alert">{videoError}</span><button type="button" onClick={() => {
+        void videoRef.current?.play().then(() => setVideoError('')).catch(() => setVideoError('Video unavailable or unsupported.'))
+      }}>Start video</button></>}
     </div>
   </main>
 }

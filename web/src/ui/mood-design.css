@@ -147,4 +147,4 @@
 }
 
 .projection-picture.is-selected { border-color: #ff9a42; }
-.projection-picture img { width: 96px; height: 64px; object-fit: contain; background: #000; }
+.projection-picture img, .projection-picture video { width: 96px; height: 64px; object-fit: contain; background: #000; }

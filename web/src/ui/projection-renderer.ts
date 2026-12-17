@@ -7,6 +7,7 @@ export type ProjectionState = {
   beatPosition: number
   blackout: boolean
   image?: string
+  video?: string
 }
 
 export function validProjectionState(value: unknown): value is ProjectionState {
@@ -16,7 +17,8 @@ export function validProjectionState(value: unknown): value is ProjectionState {
     state.colours.length <= 8 && state.colours.every(c => typeof c === 'string' && /^#[\da-f]{6}$/i.test(c)) &&
     Number.isFinite(state.bpm) && state.bpm >= 20 && state.bpm <= 300 &&
     Number.isFinite(state.beatPosition) && typeof state.blackout === 'boolean' &&
-    (state.look !== 'image' || (typeof state.image === 'string' && /^[a-f0-9]{64}$/.test(state.image)))
+    (state.look !== 'image' || (typeof state.image === 'string' && /^[a-f0-9]{64}$/.test(state.image))) &&
+    (state.look !== 'video' || (typeof state.video === 'string' && /^[a-f0-9]{64}$/.test(state.video)))
 }
 
 function tint(colour: string, target: number, amount: number): string {
@@ -103,15 +105,25 @@ function softBackground(ctx: CanvasRenderingContext2D, width: number, height: nu
   }
 }
 
-export function drawVisualisation(ctx: CanvasRenderingContext2D, width: number, height: number, state: ProjectionState, beat: number, image?: HTMLImageElement) {
+export function drawVisualisation(ctx: CanvasRenderingContext2D, width: number, height: number, state: ProjectionState, beat: number, image?: HTMLImageElement | HTMLVideoElement) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, width, height)
   if (state.blackout) return
   if (state.look === 'image') {
-    if (image?.complete && image.naturalWidth && image.naturalHeight) {
-      const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight)
-      const w = image.naturalWidth * scale, h = image.naturalHeight * scale
-      ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h)
+    const picture = image as HTMLImageElement | undefined
+    if (picture?.complete && picture.naturalWidth && picture.naturalHeight) {
+      const scale = Math.min(width / picture.naturalWidth, height / picture.naturalHeight)
+      const w = picture.naturalWidth * scale, h = picture.naturalHeight * scale
+      ctx.drawImage(picture, (width - w) / 2, (height - h) / 2, w, h)
+    }
+    return
+  }
+  if (state.look === 'video') {
+    const video = image as HTMLVideoElement | undefined
+    if (video && video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+      const scale = Math.min(width / video.videoWidth, height / video.videoHeight)
+      const w = video.videoWidth * scale, h = video.videoHeight * scale
+      ctx.drawImage(video, (width - w) / 2, (height - h) / 2, w, h)
     }
     return
   }

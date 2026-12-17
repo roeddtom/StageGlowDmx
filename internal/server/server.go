@@ -85,6 +85,10 @@ func newWithAudio(store *config.Store, frontend http.Handler, controller *output
 			serveVisualisationImages(w, r, store.DataDir())
 			return
 		}
+		if r.URL.Path == "/api/visualisation/videos" || strings.HasPrefix(r.URL.Path, "/api/visualisation/videos/") {
+			serveVisualisationVideos(w, r, store.DataDir())
+			return
+		}
 		commands.Lock()
 		defer commands.Unlock()
 		switch r.URL.Path {

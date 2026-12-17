@@ -8,6 +8,8 @@ stop it. Do not run directly from inside the ZIP or from Program Files.
 
 Your settings are stored in the data folder next to the executable. Back up
 your configuration using Output & backup before updating or transferring it.
+Uploaded projection pictures and videos are not included in that backup:
+also copy data\visualisation-images and data\visualisation-videos.
 To update, stop StageGlow and replace the executable and launcher, keeping
 the data folder. The ZIP does not contain any rig or device settings.
 

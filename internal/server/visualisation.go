@@ -13,6 +13,7 @@ type visualisationState struct {
 	BeatPosition float64  `json:"beatPosition"`
 	Blackout     bool     `json:"blackout"`
 	Image        string   `json:"image,omitempty"`
+	Video        string   `json:"video,omitempty"`
 }
 
 func projectionState(cfg config.Config, state engine.State, status output.Status) visualisationState {
@@ -41,9 +42,13 @@ func projectionState(cfg config.Config, state engine.State, status output.Status
 		result.Look = effect.Visualisation
 		if result.Look == "image" {
 			result.Image = effect.VisualisationImage
+		} else if result.Look == "video" {
+			result.Video = effect.VisualisationVideo
 		}
 	} else if selected != nil && result.Look == "image" {
 		result.Image = selected.VisualisationImage
+	} else if selected != nil && result.Look == "video" {
+		result.Video = selected.VisualisationVideo
 	}
 	groups := make(map[string]bool)
 	if selected != nil {
