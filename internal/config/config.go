@@ -126,17 +126,20 @@ func Pilot150Wheels(p Profile) bool {
 const MaxHueVariance = 0.15
 
 type Mood struct {
-	ID               string      `json:"id"`
-	Name             string      `json:"name"`
-	Type             string      `json:"type,omitempty"`
-	Tags             []string    `json:"tags,omitempty"`
-	LoadoutIDs       []string    `json:"loadoutIds,omitempty"`
-	BeatsPerChange   float64     `json:"beatsPerChange"`
-	Smoothness       float64     `json:"smoothness"`
-	HueVariance      float64     `json:"hueVariance,omitempty"`
-	CrossfadeSeconds float64     `json:"crossfadeSeconds"`
-	Groups           []MoodGroup `json:"groups"`
-	Effect           *Effect     `json:"effect,omitempty"`
+	ID                 string      `json:"id"`
+	Name               string      `json:"name"`
+	Type               string      `json:"type,omitempty"`
+	Tags               []string    `json:"tags,omitempty"`
+	LoadoutIDs         []string    `json:"loadoutIds,omitempty"`
+	Visualisation      string      `json:"visualisation,omitempty"`
+	VisualisationImage string      `json:"visualisationImage,omitempty"`
+	VisualisationVideo string      `json:"visualisationVideo,omitempty"`
+	BeatsPerChange     float64     `json:"beatsPerChange"`
+	Smoothness         float64     `json:"smoothness"`
+	HueVariance        float64     `json:"hueVariance,omitempty"`
+	CrossfadeSeconds   float64     `json:"crossfadeSeconds"`
+	Groups             []MoodGroup `json:"groups"`
+	Effect             *Effect     `json:"effect,omitempty"`
 }
 
 type Effect struct {
@@ -326,6 +329,11 @@ func Decode(r io.Reader) (Config, error) {
 		for _, item := range items {
 			if err := required(item, "id", "name", "beatsPerChange", "smoothness", "crossfadeSeconds", "groups"); err != nil {
 				return c, err
+			}
+			for _, field := range []string{"visualisation", "visualisationImage", "visualisationVideo"} {
+				if data, exists := item[field]; exists && bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+					return c, invalid("%s must be a string", field)
+				}
 			}
 			if data, exists := item["effect"]; exists {
 				var effect map[string]json.RawMessage
@@ -601,6 +609,7 @@ func (c Config) Validate() error {
 }
 
 var showIconID = regexp.MustCompile(`^[a-z0-9-]{1,48}$`)
+var visualisationImageID = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var serialPath = regexp.MustCompile(`^(COM[1-9][0-9]*|/dev/tty(USB|ACM)[0-9]+|/dev/serial/by-id/[A-Za-z0-9_:.+-]+)$`)
 
 func validateMoods(moods []Mood, groups map[string]bool) error {
@@ -614,6 +623,17 @@ func validateMoods(moods []Mood, groups map[string]bool) error {
 		}
 		if m.Type != "" && m.Type != "atmosphere" && m.Type != "base" && !m.IsEffect() {
 			return invalid("mood %q type must be atmosphere, base or effect", m.ID)
+		}
+		switch m.Visualisation {
+		case "", "flow", "aurora", "constellation", "ripples", "kaleidoscope", "waves", "background", "blank", "image", "video":
+		default:
+			return invalid("mood %q has an unsupported visualisation", m.ID)
+		}
+		if (m.VisualisationImage != "" && !visualisationImageID.MatchString(m.VisualisationImage)) || (m.Visualisation == "image" && m.VisualisationImage == "") {
+			return invalid("mood %q picture must reference an uploaded image", m.ID)
+		}
+		if (m.VisualisationVideo != "" && !visualisationImageID.MatchString(m.VisualisationVideo)) || (m.Visualisation == "video" && m.VisualisationVideo == "") {
+			return invalid("mood %q video must reference an uploaded video", m.ID)
 		}
 		if m.IsEffect() {
 			if m.Effect == nil {

@@ -17,6 +17,7 @@ import (
 	"stageglowdmx/internal/engine"
 	"stageglowdmx/internal/output"
 	"stageglowdmx/internal/server"
+	"stageglowdmx/internal/version"
 )
 
 func main() {
@@ -33,7 +34,12 @@ func run() error {
 	tlsCert := flag.String("tls-cert", "", "optional HTTPS certificate PEM file (requires tls-key)")
 	tlsKey := flag.String("tls-key", "", "optional HTTPS private key PEM file (requires tls-cert)")
 	openBrowser := flag.Bool("open-local-browser", false, "open http://localhost:8080 after starting the Windows local-only listener")
+	showVersion := flag.Bool("version", false, "print the build version and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version.Version)
+		return nil
+	}
 	if (*tlsCert == "") != (*tlsKey == "") {
 		return fmt.Errorf("tls-cert and tls-key must be supplied together")
 	}

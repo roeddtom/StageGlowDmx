@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="920" viewBox="0 0 1600 920" role="img" aria-labelledby="title description">
+  <title id="title">StageGlow projection workflow concept</title>
+  <desc id="description">Conceptual workflow: assign a projection look to a mood or effect, open a separate window from Show, and move it to the projector for fullscreen viewing. Exact controls and precedence remain to be decided.</desc>
+  <defs>
+    <radialGradient id="glow1"><stop stop-color="#9dffe2" stop-opacity=".85"/><stop offset="1" stop-color="#44d3b1" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glow2"><stop stop-color="#c5b7ff" stop-opacity=".85"/><stop offset="1" stop-color="#6158d7" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glow3"><stop stop-color="#ffb5df" stop-opacity=".8"/><stop offset="1" stop-color="#c25ca6" stop-opacity="0"/></radialGradient>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11" fill="none" stroke="#73e5b7" stroke-width="2"/></marker>
+  </defs>
+  <rect width="1600" height="920" fill="#101513"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="54" y="65" font-size="32" font-weight="700" fill="#eaf7f0">HOW IT COULD WORK</text>
+    <text x="54" y="102" font-size="19" fill="#a5b7af">A read-only projection view, separate from show controls. This is a concept, not a finished interface.</text>
+    <rect x="54" y="152" width="440" height="558" rx="14" fill="#191f1e" stroke="#465b50"/>
+    <text x="82" y="192" font-size="14" font-weight="700" letter-spacing="2" fill="#73e5b7">01  DESIGN</text>
+    <text x="82" y="231" font-size="27" font-weight="700" fill="#eaf7f0">Choose a look</text>
+    <text x="82" y="274" font-size="17" fill="#a5b7af">Mood or effect: Evening song</text>
+    <rect x="82" y="294" width="383" height="64" rx="7" fill="#101615" stroke="#52675c"/>
+    <text x="100" y="334" font-size="21" fill="#eaf7f0">Flowing blobs</text><path d="M430 318 l8 8 l8 -8" fill="none" stroke="#bdd5c9" stroke-width="2"/>
+    <text x="82" y="397" font-size="16" fill="#a5b7af">Other options</text>
+    <text x="100" y="432" font-size="19" fill="#dbe9e2">Aurora ribbons</text>
+    <text x="100" y="469" font-size="19" fill="#dbe9e2">Floating constellation</text>
+    <text x="100" y="506" font-size="19" fill="#dbe9e2">Tempo ripples</text>
+    <text x="100" y="543" font-size="19" fill="#dbe9e2">Blank</text>
+    <text x="100" y="580" font-size="19" fill="#dbe9e2">Inherit (effects)</text>
+    <text x="82" y="660" font-size="16" fill="#a5b7af">Palette and tempo come from the show.</text>
+    <rect x="579" y="152" width="440" height="558" rx="14" fill="#191f1e" stroke="#465b50"/>
+    <text x="607" y="192" font-size="14" font-weight="700" letter-spacing="2" fill="#73e5b7">02  SHOW CONTROLS</text>
+    <text x="607" y="231" font-size="27" font-weight="700" fill="#eaf7f0">Open projection</text>
+    <rect x="607" y="263" width="383" height="60" rx="8" fill="#325f4a" stroke="#73e5b7"/>
+    <text x="640" y="301" font-size="21" font-weight="700" fill="#effff6">Open visualisation window</text>
+    <rect x="607" y="364" width="180" height="105" rx="8" fill="#254c42" stroke="#5da691"/>
+    <text x="627" y="407" font-size="16" fill="#bcebdd">ATMOSPHERE</text><text x="627" y="440" font-size="21" font-weight="700" fill="#f3fff9">Evening song</text>
+    <rect x="805" y="364" width="185" height="105" rx="8" fill="#573421" stroke="#c58d5b"/>
+    <text x="825" y="407" font-size="16" fill="#f8d7b6">EFFECT</text><text x="825" y="440" font-size="21" font-weight="700" fill="#fff3e5">Celebration</text>
+    <text x="607" y="529" font-size="17" fill="#a5b7af">Looks follow selected moods and effects.</text>
+    <text x="607" y="559" font-size="17" fill="#a5b7af">Lighting controls remain in this window.</text>
+    <text x="607" y="648" font-size="16" fill="#a5b7af">Browsers may require a click to allow pop-ups.</text>
+    <rect x="1104" y="152" width="442" height="558" rx="14" fill="#191f1e" stroke="#465b50"/>
+    <text x="1132" y="192" font-size="14" font-weight="700" letter-spacing="2" fill="#73e5b7">03  PROJECTOR</text>
+    <text x="1132" y="231" font-size="27" font-weight="700" fill="#eaf7f0">Move and fullscreen</text>
+    <rect x="1132" y="264" width="385" height="248" rx="6" fill="#080d17" stroke="#5c6e68"/>
+    <ellipse cx="1234" cy="369" rx="108" ry="104" fill="url(#glow1)"/>
+    <ellipse cx="1346" cy="421" rx="130" ry="99" fill="url(#glow2)"/>
+    <ellipse cx="1442" cy="354" rx="106" ry="92" fill="url(#glow3)"/>
+    <path d="M1454 280 h42 v42 M1496 280 l-27 27" fill="none" stroke="#d6e8df" stroke-width="3"/>
+    <text x="1132" y="556" font-size="17" fill="#a5b7af">Move the window to the projected display.</text>
+    <text x="1132" y="586" font-size="17" fill="#a5b7af">Click fullscreen in that window if needed.</text>
+    <text x="1132" y="648" font-size="16" fill="#a5b7af">No lighting controls or setup on the projection.</text>
+    <path d="M510 424 h52" fill="none" stroke="#73e5b7" stroke-width="3" marker-end="url(#arrow)"/>
+    <path d="M1035 424 h52" fill="none" stroke="#73e5b7" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="54" y="752" width="1492" height="108" rx="10" fill="#202820"/>
+    <text x="82" y="793" font-size="19" font-weight="700" fill="#f0ddae">DECISIONS TO MAKE</text>
+    <text x="82" y="830" font-size="18" fill="#d0d4c3">Effect override / inheritance  ·  blackout and lost-connection behaviour  ·  colour source  ·  intended projector computer</text>
+  </g>
+</svg>

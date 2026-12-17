@@ -109,38 +109,47 @@ func (e *Engine) effectStrength(now time.Time) float64 {
 	}
 }
 
-func (e *Engine) applyEffect(values map[string]light, now time.Time) {
+func (e *Engine) applyEffect(values map[lightKey]light, now time.Time) {
 	strength := e.effectStrength(now)
 	if strength <= 0 {
 		return
 	}
 	mood := e.mood(e.effect.active)
+	apply := func(id lightKey, groupID string) {
+		for _, group := range mood.Groups {
+			if group.GroupID != groupID {
+				continue
+			}
+			value := values[id]
+			intensity := lerp(value.Intensity, group.IntensityMax, strength)
+			if mood.Effect.OverrideColour {
+				colour := parseColor(group.Palette[0])
+				for i := range value.RGB {
+					value.RGB[i] = lerp(value.RGB[i], colour[i]*group.IntensityMax, strength)
+				}
+				value.UV = lerp(value.UV, group.UV*group.IntensityMax, strength)
+				if id.projection {
+					value.coverage = math.Max(value.coverage, strength)
+				}
+			} else if value.Intensity > 0 {
+				for i := range value.RGB {
+					value.RGB[i] *= intensity / value.Intensity
+				}
+				value.UV *= intensity / value.Intensity
+			}
+			value.Intensity = intensity
+			values[id] = value
+		}
+	}
+	for _, group := range e.cfg.Groups {
+		apply(projectionKey(group.ID), group.ID)
+	}
 	for _, loadout := range e.cfg.Loadouts {
 		if loadout.ID != e.cfg.ActiveLoadoutID {
 			continue
 		}
 		for _, fixture := range loadout.Fixtures {
-			for _, group := range mood.Groups {
-				if group.GroupID != fixture.GroupID {
-					continue
-				}
-				value := values[fixture.ID]
-				intensity := lerp(value.Intensity, group.IntensityMax, strength)
-				if mood.Effect.OverrideColour {
-					colour := parseColor(group.Palette[0])
-					for i := range value.RGB {
-						value.RGB[i] = lerp(value.RGB[i], colour[i]*group.IntensityMax, strength)
-					}
-					value.UV = lerp(value.UV, group.UV*group.IntensityMax, strength)
-				} else if value.Intensity > 0 {
-					for i := range value.RGB {
-						value.RGB[i] *= intensity / value.Intensity
-					}
-					value.UV *= intensity / value.Intensity
-				}
-				value.Intensity = intensity
-				values[fixture.ID] = value
-			}
+			apply(lightKey{id: fixture.ID}, fixture.GroupID)
 		}
 	}
 }

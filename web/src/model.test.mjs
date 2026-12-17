@@ -129,6 +129,41 @@ describe('configuration validation', () => {
     assert.deepEqual(next.loadouts, config.loadouts)
     assert.equal(config.show.id, 'default')
   })
+  it('accepts supported projection looks and rejects invalid values', () => {
+    const config = patchedRig()
+    const mood = makeMood(config.groups)
+    config.moods = [mood]
+    for (const look of ['flow', 'aurora', 'constellation', 'ripples', 'kaleidoscope', 'waves', 'background', 'blank']) {
+      mood.visualisation = look
+      assert.deepEqual(validateConfig(config), [], look)
+    }
+    for (const look of ['unknown', null]) {
+      mood.visualisation = look
+      assert.ok(validateConfig(config).length > 0)
+    }
+  })
+  it('requires a valid picture reference for picture projection', () => {
+    const config = patchedRig()
+    const mood = makeMood(config.groups)
+    config.moods = [mood]
+    mood.visualisation = 'image'
+    assert.ok(validateConfig(config).length)
+    mood.visualisationImage = 'a'.repeat(64)
+    assert.deepEqual(validateConfig(config), [])
+    mood.visualisationImage = '../config.json'
+    assert.ok(validateConfig(config).length)
+  })
+  it('requires a valid video reference for video projection', () => {
+    const config = patchedRig()
+    const mood = makeMood(config.groups)
+    config.moods = [mood]
+    mood.visualisation = 'video'
+    assert.ok(validateConfig(config).length)
+    mood.visualisationVideo = 'a'.repeat(64)
+    assert.deepEqual(validateConfig(config), [])
+    mood.visualisationVideo = '../config.json'
+    assert.ok(validateConfig(config).length)
+  })
   it('recognizes only exact safe Pilot maps and validates wheel settings', () => {
     const config = patchedRig()
     const template = templates.find(item => item.name.startsWith('PR Lighting Pilot 150'))

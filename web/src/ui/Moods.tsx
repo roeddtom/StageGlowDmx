@@ -36,6 +36,12 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
   const [search, setSearch] = useState('')
   const [tagFilter, setTagFilter] = useState('')
   const [loadoutFilter, setLoadoutFilter] = useState('')
+  const [pictures, setPictures] = useState<string[]>([])
+  const [pictureError, setPictureError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [videos, setVideos] = useState<string[]>([])
+  const [videoError, setVideoError] = useState('')
+  const [uploadingVideo, setUploadingVideo] = useState(false)
   const taps = useRef<number[]>([])
   const draftBaseline = useRef<{ mood: string; tags: string } | null>(null)
   const moods = config.moods ?? []
@@ -59,6 +65,28 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
   const unpatchedGroups = active?.groups.filter((group) => !loadout?.fixtures.some((fixture) => fixture.groupId === group.groupId))
   const dirty = !!draft && (!draftBaseline.current || JSON.stringify(draft) !== draftBaseline.current.mood || tagsInput !== draftBaseline.current.tags)
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
+  useEffect(() => {
+    if (!visible || draft?.visualisation !== 'image') return
+    const abort = new AbortController()
+    fetch('/api/visualisation/images', { signal: abort.signal }).then(async (response) => {
+      if (!response.ok) throw new Error('Could not load pictures.')
+      const result = await response.json() as { images: string[] }
+      setPictures(result.images)
+      setPictureError('')
+    }).catch(() => { if (!abort.signal.aborted) setPictureError('Could not load pictures.') })
+    return () => abort.abort()
+  }, [visible, draft?.visualisation])
+  useEffect(() => {
+    if (!visible || draft?.visualisation !== 'video') return
+    const abort = new AbortController()
+    fetch('/api/visualisation/videos', { signal: abort.signal }).then(async (response) => {
+      if (!response.ok) throw new Error('Could not load videos.')
+      const result = await response.json() as { videos: string[] }
+      setVideos(result.videos)
+      setVideoError('')
+    }).catch(() => { if (!abort.signal.aborted) setVideoError('Could not load videos.') })
+    return () => abort.abort()
+  }, [visible, draft?.visualisation])
   useEffect(() => {
     if (!tempoDirty) setTempoInput(String(config.bpm))
   }, [config.bpm, tempoDirty])
@@ -115,6 +143,34 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
       onUpdate({ ...config, bpm: result.bpm })
     }
     else onNotice('Tap again to set the global tempo.')
+  }
+  const uploadPicture = async (file: File, moodID: string) => {
+    setUploading(true)
+    setPictureError('')
+    try {
+      const response = await fetch('/api/visualisation/images', { method: 'POST', body: file })
+      const result = await response.json() as { id?: string; error?: string }
+      if (!response.ok || !result.id) throw new Error(result.error ?? 'Could not upload picture.')
+      const id = result.id
+      setPictures((current) => [...new Set([...current, id])])
+      setDraft((current) => current?.id === moodID ? { ...current, visualisationImage: id } : current)
+    } catch (error) {
+      setPictureError(error instanceof Error ? error.message : 'Could not upload picture.')
+    } finally { setUploading(false) }
+  }
+  const uploadVideo = async (file: File, moodID: string) => {
+    setUploadingVideo(true)
+    setVideoError('')
+    try {
+      const response = await fetch('/api/visualisation/videos', { method: 'POST', body: file })
+      const result = await response.json() as { id?: string; error?: string }
+      if (!response.ok || !result.id) throw new Error(result.error ?? 'Could not upload video.')
+      const id = result.id
+      setVideos((current) => [...new Set([...current, id])])
+      setDraft((current) => current?.id === moodID ? { ...current, visualisationVideo: id } : current)
+    } catch (error) {
+      setVideoError(error instanceof Error ? error.message : 'Could not upload video.')
+    } finally { setUploadingVideo(false) }
   }
 
   return <div className="moods-page moods-page-editing">
@@ -175,6 +231,47 @@ export function Moods({ config, runtime, ready, busy, onUpdate, onCommand, onNot
       </details>
       <div className="form-grid two">
         <label className="field">Mood name<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+        <label className="field">Visualisation<select value={draft.visualisation ?? ''} onChange={(event) => {
+          const value = event.target.value as Mood['visualisation'] | ''
+          const { visualisation: _previous, ...rest } = draft
+          setDraft(value ? { ...rest, visualisation: value } : rest)
+        }}>
+          <option value="">{effectDraft ? 'Inherit from mood' : 'Default: liquid oil'}</option>
+          <option value="flow">Liquid oil</option><option value="aurora">Aurora ribbons</option><option value="constellation">Constellation</option>
+          <option value="ripples">Tempo ripples</option><option value="kaleidoscope">Kaleidoscope</option><option value="waves">Waves</option><option value="background">Soft colours</option><option value="blank">Blank</option><option value="image">Picture</option><option value="video">Video loop</option>
+        </select></label>
+        {draft.visualisation === 'image' && <div className="field">
+          <label>Upload picture<input type="file" accept="image/png,image/jpeg" disabled={uploading} onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) void uploadPicture(file, draft.id)
+            event.target.value = ''
+          }} /></label>
+          <span className="subtle">PNG or JPEG, up to 8 MB and 8 megapixels. Pictures are stored separately from configuration backups.</span>
+          {pictureError && <span role="alert">{pictureError}</span>}
+          {draft.visualisationImage && !pictures.includes(draft.visualisationImage) && <span role="alert">Selected picture is unavailable on this host.</span>}
+          <div className="projection-picture-list" aria-label="Uploaded pictures">
+            {pictures.map((id) => <button type="button" className={`projection-picture ${draft.visualisationImage === id ? 'is-selected' : ''}`} key={id}
+              onClick={() => setDraft({ ...draft, visualisationImage: id })} aria-label={`Select picture ${id.slice(0, 8)}`} aria-pressed={draft.visualisationImage === id}>
+              <img src={`/api/visualisation/images/${id}`} alt="" /><span>{id.slice(0, 8)}</span>
+            </button>)}
+          </div>
+        </div>}
+        {draft.visualisation === 'video' && <div className="field">
+          <label>Upload video<input type="file" accept="video/mp4,.mp4" disabled={uploadingVideo} onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) void uploadVideo(file, draft.id)
+            event.target.value = ''
+          }} /></label>
+          <span className="subtle">MP4 with H.264 video, up to 100 MiB. Playback loops without sound. Videos are stored separately from configuration backups.</span>
+          {videoError && <span role="alert">{videoError}</span>}
+          {draft.visualisationVideo && !videos.includes(draft.visualisationVideo) && <span role="alert">Selected video is unavailable on this host.</span>}
+          <div className="projection-picture-list" aria-label="Uploaded videos">
+            {videos.map((id) => <button type="button" className={`projection-picture ${draft.visualisationVideo === id ? 'is-selected' : ''}`} key={id}
+              onClick={() => setDraft({ ...draft, visualisationVideo: id })} aria-label={`Select video ${id.slice(0, 8)}`} aria-pressed={draft.visualisationVideo === id}>
+              <video src={`/api/visualisation/videos/${id}`} muted playsInline preload="metadata" /><span>{id.slice(0, 8)}</span>
+            </button>)}
+          </div>
+        </div>}
         <label className="field">Mood type<select value={draft.type ?? 'atmosphere'} onChange={(event) => {
           const type = event.target.value as Mood['type']
           const fixed = type === 'base' || type === 'effect'

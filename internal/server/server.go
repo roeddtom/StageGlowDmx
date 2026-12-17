@@ -17,6 +17,7 @@ import (
 	"stageglowdmx/internal/config"
 	"stageglowdmx/internal/engine"
 	"stageglowdmx/internal/output"
+	"stageglowdmx/internal/version"
 )
 
 const MaxConfigBytes = 2 << 20
@@ -81,6 +82,14 @@ func newWithAudio(store *config.Store, frontend http.Handler, controller *output
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path == "/api/visualisation/images" || strings.HasPrefix(r.URL.Path, "/api/visualisation/images/") {
+			serveVisualisationImages(w, r, store.DataDir())
+			return
+		}
+		if r.URL.Path == "/api/visualisation/videos" || strings.HasPrefix(r.URL.Path, "/api/visualisation/videos/") {
+			serveVisualisationVideos(w, r, store.DataDir())
+			return
+		}
 		commands.Lock()
 		defer commands.Unlock()
 		switch r.URL.Path {
@@ -92,9 +101,18 @@ func newWithAudio(store *config.Store, frontend http.Handler, controller *output
 			if requireMethod(w, r, http.MethodGet) {
 				writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 			}
+		case "/api/version":
+			if requireMethod(w, r, http.MethodGet) {
+				writeJSON(w, http.StatusOK, map[string]string{"version": version.Version})
+			}
 		case "/api/state":
 			if requireMethod(w, r, http.MethodGet) {
 				writeJSON(w, http.StatusOK, state())
+			}
+		case "/api/visualisation":
+			if requireMethod(w, r, http.MethodGet) {
+				current, status := controller.State()
+				writeJSON(w, http.StatusOK, projectionState(store.Get(), current, status))
 			}
 		case "/api/output/ports":
 			if requireMethod(w, r, http.MethodGet) {

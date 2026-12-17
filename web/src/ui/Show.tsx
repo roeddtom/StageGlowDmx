@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { emptyShow, makeId, makeMood, maxShowSlots, moodMatchesLoadout, selectCompatibleShow, tapBPM, type Config, type RuntimeState, type ShowLayout } from '../model'
+import { emptyShow, makeId, makeMood, maxShowSlots, moodMatchesLoadout, selectCompatibleShow, showGridLayout, tapBPM, type Config, type RuntimeState, type ShowLayout } from '../model'
 import type { SimulationCommand } from './Moods'
 import { MicrophoneTempo } from './MicrophoneTempo'
 import { Heading, Help, Panel } from './Panel'
@@ -147,9 +147,15 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
   const [manualVersion, setManualVersion] = useState(0)
   const [page, setPage] = useState(0)
   const [switchPending, setSwitchPending] = useState(false)
-  const pageSize = 8
+  const [grid, setGrid] = useState(() => showGridLayout(window.innerWidth, window.innerHeight))
+  const { columns, pageSize } = grid
   const pageCount = Math.ceil(layout.slots.length / pageSize)
-  useEffect(() => { setPage(0) }, [layout.id])
+  useEffect(() => {
+    const resize = () => setGrid(showGridLayout(window.innerWidth, window.innerHeight))
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
+  useEffect(() => { setPage(0) }, [layout.id, pageSize])
   useEffect(() => { if (canSwitchShows) setSwitchPending(false) }, [canSwitchShows])
   const pageIndex = Math.min(page, pageCount - 1)
   const visibleSlots = layout.slots.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)
@@ -162,6 +168,10 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
   const compatible = !layout.loadoutId || layout.loadoutId === config.activeLoadoutId
   const playable = ready && !fault && compatible && !switchPending
   const canPlay = playable && !busy
+  const projectionURL = new URL(window.location.href)
+  projectionURL.search = '?view=visualisation'
+  projectionURL.hash = ''
+  const localAddress = ['localhost', '127.0.0.1', '[::1]'].includes(projectionURL.hostname)
   const audioCommand = async (path: string, body: object) => {
     try {
       const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -219,6 +229,17 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
           {!config.savedShows?.length && <p>No other shows have been prepared.</p>}
           {!canSwitchShows && <p>Wait for the configuration to save and reconnect before switching shows.</p>}
         </div></details>
+        <details className="show-projection"><summary>Visualisation</summary><div className="show-popover">
+          <button className="button" onClick={() => {
+            if (!window.open(projectionURL.toString(), 'stageglow-visualisation', 'popup=yes,width=960,height=540')) {
+              setFullscreenError('Visualisation window was blocked. Allow pop-ups and try again.')
+            }
+          }}>Open visualisation</button>
+          {localAddress
+            ? <p>This address is local to this computer. For another computer, use the host's network address and enable a trusted-LAN listener; see the guide.</p>
+            : <><p>Open this address on the projection computer on the same trusted network:</p><input aria-label="Network visualisation address" readOnly value={projectionURL.toString()} onFocus={(event) => event.currentTarget.select()} /></>}
+          <p>Network access also exposes lighting controls. Do not use an untrusted network.</p>
+        </div></details>
         <button className="button" onClick={() => void fullscreen()}>Fullscreen</button>
         <button className="button" onClick={async () => {
           if (!window.confirm('Leave show mode and unlock editing? Lighting will continue unchanged.')) return
@@ -232,7 +253,7 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
     {(!runtime || fault) && <div className="show-fault-guidance" role="alert">Lights may still be on. Use the physical backup and contact the technician. Blackout is best effort, not fixture feedback.</div>}
     <div className="show-performance">
     <div className="show-controls">
-    <div className="show-grid" role="region" aria-label="Mood buttons" tabIndex={0} style={{ '--show-rows': Math.ceil(visibleSlots.length / 4), '--show-portrait-rows': Math.ceil(visibleSlots.length / 2) } as CSSProperties}>
+    <div className="show-grid" role="region" aria-label="Mood buttons" tabIndex={0} style={{ '--show-columns': columns, '--show-rows': Math.ceil(visibleSlots.length / columns) } as CSSProperties}>
       {visibleSlots.map((id, offset) => {
         const index = pageIndex * pageSize + offset
         const mood = config.moods.find((item) => item.id === id)

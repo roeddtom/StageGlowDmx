@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200" role="img" aria-labelledby="title description">
+  <title id="title">StageGlow projection look concepts</title>
+  <desc id="description">Four still concepts for abstract projected animation: flowing blobs, aurora ribbons, floating constellation and expanding ripples. A fifth panel shows a blank output. Motion and colours are illustrative, not screenshots.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1"><stop stop-color="#0b101b"/><stop offset="1" stop-color="#14213a"/></linearGradient>
+    <radialGradient id="teal"><stop stop-color="#92ffe2" stop-opacity=".85"/><stop offset=".45" stop-color="#28b5b4" stop-opacity=".62"/><stop offset="1" stop-color="#28b5b4" stop-opacity="0"/></radialGradient>
+    <radialGradient id="blue"><stop stop-color="#a8c9ff" stop-opacity=".9"/><stop offset=".48" stop-color="#5264d6" stop-opacity=".62"/><stop offset="1" stop-color="#5264d6" stop-opacity="0"/></radialGradient>
+    <radialGradient id="pink"><stop stop-color="#f6b4e8" stop-opacity=".85"/><stop offset=".45" stop-color="#9f4fac" stop-opacity=".55"/><stop offset="1" stop-color="#9f4fac" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ribbon"><stop stop-color="#53e3c2" stop-opacity=".05"/><stop offset=".38" stop-color="#8cf9e1" stop-opacity=".8"/><stop offset=".72" stop-color="#9289fd" stop-opacity=".65"/><stop offset="1" stop-color="#e79fe0" stop-opacity=".1"/></linearGradient>
+    <clipPath id="a"><rect x="50" y="142" width="720" height="325" rx="14"/></clipPath>
+    <clipPath id="b"><rect x="830" y="142" width="720" height="325" rx="14"/></clipPath>
+    <clipPath id="c"><rect x="50" y="617" width="720" height="325" rx="14"/></clipPath>
+    <clipPath id="d"><rect x="830" y="617" width="720" height="325" rx="14"/></clipPath>
+  </defs>
+  <rect width="1600" height="1200" fill="#101513"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="50" y="65" font-size="32" font-weight="700" fill="#eaf7f0">PROJECTION LOOKS</text>
+    <text x="50" y="103" font-size="20" fill="#a5b7af">Still sketches: the same lighting palette can drive each look. Actual motion is not shown.</text>
+    <g clip-path="url(#a)">
+      <rect x="50" y="142" width="720" height="325" fill="url(#background)"/>
+      <ellipse cx="221" cy="266" rx="220" ry="180" fill="url(#teal)" transform="rotate(-24 221 266)"/>
+      <ellipse cx="418" cy="367" rx="264" ry="165" fill="url(#blue)" transform="rotate(-18 418 367)"/>
+      <ellipse cx="618" cy="242" rx="209" ry="172" fill="url(#pink)" transform="rotate(26 618 242)"/>
+      <path d="M66 381 C175 177 277 381 411 275 S637 181 766 340" fill="none" stroke="#d4fff5" stroke-opacity=".16" stroke-width="2"/>
+    </g>
+    <text x="50" y="506" font-size="24" font-weight="700" fill="#eaf7f0">01  FLOWING BLOBS  ·  DEFAULT</text>
+    <text x="50" y="537" font-size="18" fill="#a5b7af">Soft shapes slowly merge and drift; calm or energetic with tempo.</text>
+    <g clip-path="url(#b)">
+      <rect x="830" y="142" width="720" height="325" fill="#080f1c"/>
+      <ellipse cx="1200" cy="360" rx="400" ry="225" fill="url(#blue)" opacity=".55"/>
+      <path d="M790 428 C1010 100 1110 467 1330 171 C1425 39 1500 173 1590 102" fill="none" stroke="url(#ribbon)" stroke-width="94" stroke-linecap="round" opacity=".23"/>
+      <path d="M790 422 C1007 110 1124 448 1330 179 C1432 47 1500 179 1590 110" fill="none" stroke="url(#ribbon)" stroke-width="29" stroke-linecap="round" opacity=".65"/>
+      <path d="M790 455 C1015 201 1122 483 1340 236 C1432 132 1512 211 1590 169" fill="none" stroke="#8ffde3" stroke-opacity=".45" stroke-width="3"/>
+      <path d="M790 403 C1008 63 1115 404 1320 152 C1421 23 1493 151 1590 78" fill="none" stroke="#d7bbff" stroke-opacity=".35" stroke-width="3"/>
+    </g>
+    <text x="830" y="506" font-size="24" font-weight="700" fill="#eaf7f0">02  AURORA RIBBONS</text>
+    <text x="830" y="537" font-size="18" fill="#a5b7af">Layered flowing bands; a wider, quieter backdrop for speech or worship.</text>
+    <g clip-path="url(#c)">
+      <rect x="50" y="617" width="720" height="325" fill="#090f1a"/>
+      <ellipse cx="327" cy="798" rx="250" ry="170" fill="url(#blue)" opacity=".35"/>
+      <ellipse cx="620" cy="745" rx="180" ry="155" fill="url(#teal)" opacity=".3"/>
+      <g fill="none" stroke="#85bbd4" stroke-opacity=".27" stroke-width="1.5">
+        <path d="M90 851 L182 770 L252 821 L324 706 L418 785 L511 733 L621 829 L725 742"/>
+        <path d="M182 770 L206 668 L324 706 L386 892 L511 733 L544 883 L621 829"/>
+      </g>
+      <g fill="#c7fff2">
+        <circle cx="90" cy="851" r="4"/><circle cx="182" cy="770" r="7"/><circle cx="252" cy="821" r="4"/><circle cx="324" cy="706" r="8"/><circle cx="418" cy="785" r="5"/><circle cx="511" cy="733" r="7"/><circle cx="621" cy="829" r="8"/><circle cx="725" cy="742" r="4"/><circle cx="206" cy="668" r="3"/><circle cx="386" cy="892" r="5"/><circle cx="544" cy="883" r="4"/>
+      </g>
+      <g fill="#cdb7fb" opacity=".7"><circle cx="141" cy="698" r="2"/><circle cx="281" cy="883" r="3"/><circle cx="455" cy="656" r="2"/><circle cx="690" cy="896" r="3"/><circle cx="692" cy="657" r="2"/><circle cx="72" cy="740" r="2"/></g>
+    </g>
+    <text x="50" y="981" font-size="24" font-weight="700" fill="#eaf7f0">03  FLOATING CONSTELLATION</text>
+    <text x="50" y="1012" font-size="18" fill="#a5b7af">Points drift and connect; subtle density and movement follow the mood.</text>
+    <g clip-path="url(#d)">
+      <rect x="830" y="617" width="720" height="325" fill="#090f1b"/>
+      <ellipse cx="1190" cy="784" rx="280" ry="200" fill="url(#pink)" opacity=".27"/>
+      <ellipse cx="1190" cy="784" rx="195" ry="155" fill="url(#teal)" opacity=".34"/>
+      <g fill="none" stroke-width="5">
+        <ellipse cx="1190" cy="784" rx="83" ry="65" stroke="#a2ffe6" opacity=".8"/>
+        <ellipse cx="1190" cy="784" rx="150" ry="118" stroke="#82dedb" opacity=".6"/>
+        <ellipse cx="1190" cy="784" rx="218" ry="171" stroke="#aba9fb" opacity=".4"/>
+        <ellipse cx="1190" cy="784" rx="287" ry="225" stroke="#dd9edd" opacity=".25"/>
+      </g>
+      <circle cx="1190" cy="784" r="12" fill="#c7fff2"/>
+    </g>
+    <text x="830" y="981" font-size="24" font-weight="700" fill="#eaf7f0">04  TEMPO RIPPLES</text>
+    <text x="830" y="1012" font-size="18" fill="#a5b7af">Smooth expanding waves for stronger rhythmic moments, without flashes.</text>
+    <rect x="50" y="1062" width="1500" height="90" rx="12" fill="#191f1e" stroke="#394a43"/>
+    <rect x="72" y="1080" width="126" height="54" rx="6" fill="#000" stroke="#54615d"/>
+    <text x="224" y="1098" font-size="21" font-weight="700" fill="#eaf7f0">05  BLANK</text>
+    <text x="224" y="1127" font-size="18" fill="#a5b7af">A deliberately black projection for moods or effects that should show nothing.</text>
+  </g>
+</svg>

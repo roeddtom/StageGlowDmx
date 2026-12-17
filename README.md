@@ -27,6 +27,13 @@ are kept in the extracted folder's `data` directory; retain it when updating.
 The launcher accepts connections only from the laptop. USB drivers may require
 separate installation, and physical output still needs commissioning.
 
+The setup footer shows the build version; `stageglow.exe -version` prints it
+without starting the server. Local builds use `0.1.0-dev` plus the Git revision
+(and `.dirty` for tracked changes). When a pull request is merged into `main`,
+GitHub Actions builds the merged commit and publishes the Windows ZIP as release
+`v0.1.<PR number>`. Tags must be unique; a rerun cannot replace an existing release.
+No release is created for a closed, unmerged pull request.
+
 ### Development build
 
 Install Go 1.27 or newer and Node.js 24 LTS or newer. On Windows, from this directory:
@@ -395,8 +402,10 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
    In Show, **Choose show** switches to another compatible saved layout without
    changing the patch or lighting. A show requiring a different loadout is
    unavailable until a technician changes the loadout with USB disabled.
-   Shows with more than eight buttons use numbered pages; Blackout, Pause,
-   Tap tempo and the master remain available on every page.
+   The grid shows eight buttons per page on touch-sized windows, up to 16 when
+   the browser viewport exceeds 1200x800, and up to 24 at 1600x900 or above.
+   Remaining buttons use pages. Resizing resets to the first page; Blackout,
+   Pause, Tap tempo and the master remain available on every page.
 3. Use the fixed bottom row: **Blackout**, **Pause**, **Tap tempo**. Blackout is
    immediate, but is **not latched against Show selections**: tapping any Mood,
    Base or Pause button selects it and resumes lighting through its crossfade.
@@ -415,6 +424,45 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
    a mood with none remaining becomes available for all loadouts. Performance
    mode, master brightness, selected Base/Atmosphere, and USB enablement do not persist
    across process restart.
+
+### Projected visualisations
+
+In Design, choose a visualisation for each mood or effect. Liquid oil is
+the default; effects can inherit the current mood, override it, or blank the
+projection. In Show, **Open visualisation** opens a separate window; use its
+Fullscreen control on the projector. The view goes black during blackout,
+output faults, connection loss, or when a selected picture is unavailable.
+Choose **Soft colours** for a gently moving, blurred background without
+foreground shapes. Its colours follow the live mood.
+
+Choose **Picture** to upload or reuse a PNG or JPEG (maximum 8 MB and
+8 megapixels). Pictures are stored in `data/visualisation-images` (under the
+configured data directory), not in exported configuration backups. Copy that
+directory as well as importing the configuration to transfer a show to another
+host. Older releases cannot import backups containing visualisation settings.
+
+Choose **Video loop** to upload or reuse an MP4 clip (up to 100 MiB). Use
+H.264 video for broad browser compatibility; clips play muted and loop. If
+autoplay is blocked, move the pointer over the projection and select **Start
+video**. The projection is black during blackout, disconnection, or when a
+video cannot be played. Videos are stored separately under
+`data/visualisation-videos` and must be copied alongside configuration backups.
+Playback happens on the projection computer; test codec support and performance
+there before a show.
+
+For a separate projection computer, connect both devices to the same trusted
+LAN and open `http://HOST:8080/?view=visualisation`, replacing `HOST` with
+the StageGlow host's LAN IP address or `.local` hostname. When Show itself is
+accessed using that address, the Visualisation menu displays the exact URL.
+The host must listen on its LAN interface, and its firewall must permit the
+port. Use the actual listener port; the standard Pi service uses port 80
+(`http://HOST/?view=visualisation`) and is configured for network access. The portable
+Windows launcher deliberately listens only on localhost: close it, then run
+`.\stageglow.exe -listen :8080 -data .\data` from the extracted folder for
+LAN access. Open the LAN URL on the projection computer. This exposes the full
+lighting controls to the network, not just the projection, so use only a
+trusted LAN and never the internet. Browsers require a click on the projection
+page to enter fullscreen.
 
 Entering Show enables a saved USB interface with a configured port once, in
 blackout. Simulation-only settings stay simulated. Already-enabled output is

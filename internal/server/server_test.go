@@ -13,7 +13,20 @@ import (
 	"time"
 
 	"stageglowdmx/internal/config"
+	"stageglowdmx/internal/version"
 )
+
+func TestVersionEndpoint(t *testing.T) {
+	h, _, _ := setup(t)
+	w := request(h, http.MethodGet, "/api/version", "")
+	var result map[string]string
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &result) != nil || result["version"] != version.Version {
+		t.Fatalf("unexpected version response: %d %s", w.Code, w.Body.String())
+	}
+	if w := request(h, http.MethodPost, "/api/version", ""); w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("unexpected method response: %d", w.Code)
+	}
+}
 
 func setup(t *testing.T) (http.Handler, *config.Store, string) {
 	t.Helper()

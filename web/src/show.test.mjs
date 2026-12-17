@@ -1,9 +1,22 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { showGridLayout } from './model.ts'
 
 const css = readFileSync(new URL('./ui/styles.css', import.meta.url), 'utf8')
 const show = readFileSync(new URL('./ui/Show.tsx', import.meta.url), 'utf8')
+
+it('preserves the touch grid and expands only when both viewport dimensions allow it', () => {
+  for (const [width, height] of [[1200, 800], [1920, 800], [1200, 1080], [1366, 768]]) {
+    assert.deepEqual(showGridLayout(width, height), { columns: 4, pageSize: 8 })
+  }
+  assert.deepEqual(showGridLayout(800, 1200), { columns: 2, pageSize: 8 })
+  assert.deepEqual(showGridLayout(1440, 900), { columns: 4, pageSize: 16 })
+  assert.deepEqual(showGridLayout(1600, 899), { columns: 4, pageSize: 16 })
+  for (const [width, height] of [[1600, 900], [1920, 1080], [3840, 2160]]) {
+    assert.deepEqual(showGridLayout(width, height), { columns: 6, pageSize: 24 })
+  }
+})
 
 function rule(selector) {
   const body = css.split(`${selector} {`)[1]?.split('}')[0]
