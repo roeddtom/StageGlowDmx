@@ -402,8 +402,10 @@ of stopping output available. See the [commissioning checklist](deploy/README.md
    In Show, **Choose show** switches to another compatible saved layout without
    changing the patch or lighting. A show requiring a different loadout is
    unavailable until a technician changes the loadout with USB disabled.
-   Shows with more than eight buttons use numbered pages; Blackout, Pause,
-   Tap tempo and the master remain available on every page.
+   The grid shows eight buttons per page on touch-sized windows, up to 16 when
+   the browser viewport exceeds 1200x800, and up to 24 at 1600x900 or above.
+   Remaining buttons use pages. Resizing resets to the first page; Blackout,
+   Pause, Tap tempo and the master remain available on every page.
 3. Use the fixed bottom row: **Blackout**, **Pause**, **Tap tempo**. Blackout is
    immediate, but is **not latched against Show selections**: tapping any Mood,
    Base or Pause button selects it and resumes lighting through its crossfade.

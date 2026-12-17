@@ -107,6 +107,11 @@ export type Config = {
 
 export type ShowLayout = { id?: string; name?: string; loadoutId?: string; slots: string[]; slotIcons?: string[]; pauseMoodId: string }
 export const maxShowSlots = 24
+export function showGridLayout(width: number, height: number) {
+  if (width >= 1600 && height >= 900) return { columns: 6, pageSize: 24 }
+  if (width > 1200 && height > 800) return { columns: 4, pageSize: 16 }
+  return { columns: width <= height ? 2 : 4, pageSize: 8 }
+}
 export const emptyShow = (): ShowLayout => ({ id: 'default', name: 'Default show', slots: Array<string>(8).fill(''), pauseMoodId: '' })
 
 export function selectCompatibleShow(config: Config, id: string): Config | null {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { emptyShow, makeId, makeMood, maxShowSlots, moodMatchesLoadout, selectCompatibleShow, tapBPM, type Config, type RuntimeState, type ShowLayout } from '../model'
+import { emptyShow, makeId, makeMood, maxShowSlots, moodMatchesLoadout, selectCompatibleShow, showGridLayout, tapBPM, type Config, type RuntimeState, type ShowLayout } from '../model'
 import type { SimulationCommand } from './Moods'
 import { MicrophoneTempo } from './MicrophoneTempo'
 import { Heading, Help, Panel } from './Panel'
@@ -147,9 +147,15 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
   const [manualVersion, setManualVersion] = useState(0)
   const [page, setPage] = useState(0)
   const [switchPending, setSwitchPending] = useState(false)
-  const pageSize = 8
+  const [grid, setGrid] = useState(() => showGridLayout(window.innerWidth, window.innerHeight))
+  const { columns, pageSize } = grid
   const pageCount = Math.ceil(layout.slots.length / pageSize)
-  useEffect(() => { setPage(0) }, [layout.id])
+  useEffect(() => {
+    const resize = () => setGrid(showGridLayout(window.innerWidth, window.innerHeight))
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
+  useEffect(() => { setPage(0) }, [layout.id, pageSize])
   useEffect(() => { if (canSwitchShows) setSwitchPending(false) }, [canSwitchShows])
   const pageIndex = Math.min(page, pageCount - 1)
   const visibleSlots = layout.slots.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)
@@ -247,7 +253,7 @@ export function Show({ config, runtime, ready, busy, canSwitchShows, onUpdate, o
     {(!runtime || fault) && <div className="show-fault-guidance" role="alert">Lights may still be on. Use the physical backup and contact the technician. Blackout is best effort, not fixture feedback.</div>}
     <div className="show-performance">
     <div className="show-controls">
-    <div className="show-grid" role="region" aria-label="Mood buttons" tabIndex={0} style={{ '--show-rows': Math.ceil(visibleSlots.length / 4), '--show-portrait-rows': Math.ceil(visibleSlots.length / 2) } as CSSProperties}>
+    <div className="show-grid" role="region" aria-label="Mood buttons" tabIndex={0} style={{ '--show-columns': columns, '--show-rows': Math.ceil(visibleSlots.length / columns) } as CSSProperties}>
       {visibleSlots.map((id, offset) => {
         const index = pageIndex * pageSize + offset
         const mood = config.moods.find((item) => item.id === id)
